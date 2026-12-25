@@ -1,0 +1,120 @@
+:root {
+  color-scheme: dark;
+  --app-bg: #0b0d12;
+  --app-fg: #e7e9ee;
+  --app-muted: #9aa3b2;
+  --app-border: rgba(255, 255, 255, 0.12);
+  --app-radius: 14px;
+  --app-gutter: 16px;
+  --app-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto,
+    "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--app-bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--app-bg);
+  color: var(--app-fg);
+  font-family: var(--app-font);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  padding:
+    env(safe-area-inset-top, 0)
+    env(safe-area-inset-right, 0)
+    env(safe-area-inset-bottom, 0)
+    env(safe-area-inset-left, 0);
+}
+
+#app-shell {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.app-header {
+  padding: calc(var(--app-gutter) + env(safe-area-inset-top, 0)) var(--app-gutter)
+    var(--app-gutter);
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+#app {
+  flex: 1;
+  padding: 0 var(--app-gutter) var(--app-gutter);
+}
+
+.scaffold-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.scaffold-card h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.text-muted {
+  margin: 0;
+  color: var(--app-muted);
+}
+
+.btn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--app-border);
+  color: inherit;
+  text-decoration: none;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #7aa2ff;
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Task 1 not started — awaiting go-ahead.** No application code exists yet.
+> Status: **Task 1 complete (scaffold); Task 2 not started.**
 
 ---
 
@@ -20,22 +20,22 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 
 Make the repo a runnable, deployable project: a basic HTML page served by a Bun server started with `bun run start`, Basecoat assets vendored at build time, and the Homedroid deployment config in place.
 
-- [ ] **1. Scaffold: basic HTML + Bun server + deploy config**
+- [x] **1. Scaffold: basic HTML + Bun server + deploy config**
   - _Requirements:_ R1.1–R1.8; `PLAN.md` §3, §6.5, §8, §9
   - _Properties:_ CP1, CP2, CP3, CP4
-  - [ ] 1.1 **Property tests first** in `tests/property/server.test.ts`:
+  - [x] 1.1 **Property tests first** in `tests/property/server.test.ts`:
     - **CP1 — static path containment (R1.6, invariant):** for any URL path (including `..`, encoded traversal, null bytes, backslashes), `resolveStaticPath(publicDir, path)` never resolves outside `publicDir`; malicious paths return rejected/null.
     - **CP2 — server config defaults (R1.2, invariant):** `resolveServerConfig(env)` defaults to `127.0.0.1:8787`; valid `HOST`/`PORT` env values are honored; invalid ports fall back safely.
     - **CP3 — API classification (R1.3, R1.7, invariant):** any request to `/api/health` returns 200 `{ok:true}`; any unknown `/api/*` path returns JSON 404.
     - **CP4 — SPA fallback (R1.4, R1.5, invariant):** `/` and any extension-less non-API GET path return `index.html` with HTML content type.
-  - [ ] 1.2 Run the new tests before implementing and confirm the expected failures (red — missing implementation, not import errors).
-  - [ ] 1.3 Create `package.json` (`type: "module"`; scripts `dev`, `build`, `start`, `test`, `typecheck`; dependency `basecoat-css@1.5.2`; devDependencies `fast-check`, `typescript`, `@types/bun`), `tsconfig.json` (strict, `noEmit`, includes `server/`, `scripts/`, `tests/`), `.gitignore` (`node_modules`, `data/`, `.DS_Store`), and commit `bun.lock` so Homedroid detects the Bun runtime.
-  - [ ] 1.4 `scripts/build.ts`: copy `basecoat.cdn.min.css` → `public/vendor/basecoat/basecoat.css` and `js/all.min.js` → `public/vendor/basecoat/all.min.js`; fail loudly with a non-zero exit if sources are missing; print a summary (R1.1).
-  - [ ] 1.5 `public/index.html` + `public/css/app.css` + `public/js/app.js`: basic mobile-first HTML shell (viewport `width=device-width, initial-scale=1, viewport-fit=cover`, `theme-color #0b0d12`, dark background, title "Pandora", local Basecoat CSS + `app.css`, "Pandora is running" placeholder + link to `/api/health`); minimal ES module (no framework, no build step).
-  - [ ] 1.6 `server/app.ts` + `server/index.ts`: request handler + `Bun.serve` binding `process.env.HOST ?? "127.0.0.1"` and `process.env.PORT ?? 8787`; `/api/health`; static files from `public/` with correct `Content-Type`; server-side path traversal protection; SPA fallback for unknown non-API GET paths; JSON 404 for unknown `/api/*`; startup log of listen address (R1.2–R1.7).
-  - [ ] 1.7 `.homedroid/pipeline.json`: pipeline step running `bun test` before each new version starts (R1.8).
-  - [ ] 1.8 Verify: `bun install && bun run build && bun test` green; `PORT=8790 bun run start` then `curl` `/` (HTML 200), `/api/health` (`{ok:true}`), `/movies/popular` (HTML shell), `/api/nope` (JSON 404); `public/vendor/basecoat/` contains both files.
-  - [ ] 1.9 Mark task `[x]` after all checks pass.
+  - [x] 1.2 Run the new tests before implementing and confirm the expected failures (red — missing implementation, not import errors).
+  - [x] 1.3 Create `package.json` (`type: "module"`; scripts `dev`, `build`, `start`, `test`, `typecheck`; dependency `basecoat-css@1.5.2`; devDependencies `fast-check`, `typescript`, `@types/bun`), `tsconfig.json` (strict, `noEmit`, includes `server/`, `scripts/`, `tests/`), `.gitignore` (`node_modules`, `data/`, `.DS_Store`), and commit `bun.lock` so Homedroid detects the Bun runtime.
+  - [x] 1.4 `scripts/build.ts`: copy `basecoat.cdn.min.css` → `public/vendor/basecoat/basecoat.css` and `js/all.min.js` → `public/vendor/basecoat/all.min.js`; fail loudly with a non-zero exit if sources are missing; print a summary (R1.1).
+  - [x] 1.5 `public/index.html` + `public/css/app.css` + `public/js/app.js`: basic mobile-first HTML shell (viewport `width=device-width, initial-scale=1, viewport-fit=cover`, `theme-color #0b0d12`, dark background, title "Pandora", local Basecoat CSS + `app.css`, "Pandora is running" placeholder + link to `/api/health`); minimal ES module (no framework, no build step).
+  - [x] 1.6 `server/app.ts` + `server/index.ts`: request handler + `Bun.serve` binding `process.env.HOST ?? "127.0.0.1"` and `process.env.PORT ?? 8787`; `/api/health`; static files from `public/` with correct `Content-Type`; server-side path traversal protection; SPA fallback for unknown non-API GET paths; JSON 404 for unknown `/api/*`; startup log of listen address (R1.2–R1.7).
+  - [x] 1.7 `.homedroid/pipeline.json`: pipeline step running `bun test` before each new version starts (R1.8).
+  - [x] 1.8 Verify: `bun install && bun run build && bun test` green; `PORT=8790 bun run start` then `curl` `/` (HTML 200), `/api/health` (`{ok:true}`), `/movies/popular` (HTML shell), `/api/nope` (JSON 404); `public/vendor/basecoat/` contains both files.
+  - [x] 1.9 Mark task `[x]` after all checks pass.
 
 ---
 

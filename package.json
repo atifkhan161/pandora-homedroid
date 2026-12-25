@@ -1,0 +1,21 @@
+{
+  "name": "pandora-homedroid",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun server/index.ts",
+    "build": "bun scripts/build.ts",
+    "start": "bun server/index.ts",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "basecoat-css": "1.5.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2"
+  }
+}
