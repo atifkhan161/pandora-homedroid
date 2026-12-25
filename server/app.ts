@@ -1,6 +1,8 @@
 import { statSync } from "node:fs";
 import path from "node:path";
 import { handleSettings } from "./routes/settings.ts";
+import { handleTmdb } from "./routes/tmdb.ts";
+import type { TtlCache } from "./lib/cache.ts";
 import type { FetchLike } from "./lib/http.ts";
 
 const DEFAULT_HOST = "127.0.0.1";
@@ -15,6 +17,8 @@ export interface HandleOptions {
   publicDir: string;
   env?: Record<string, string | undefined>;
   fetchImpl?: FetchLike;
+  tmdbCache?: TtlCache<unknown>;
+  tmdbTimeoutMs?: number;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -158,6 +162,14 @@ export async function handleRequest(
       return handleSettings(req, {
         env: opts.env ?? process.env,
         fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
+      });
+    }
+    if (pathname === "/api/tmdb" || pathname.startsWith("/api/tmdb/")) {
+      return handleTmdb(req, {
+        env: opts.env ?? process.env,
+        fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
+        cache: opts.tmdbCache,
+        timeoutMs: opts.tmdbTimeoutMs,
       });
     }
     return errorResponse(404, "not_found", "API route not found");

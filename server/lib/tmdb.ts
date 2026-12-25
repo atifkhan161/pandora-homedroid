@@ -1,0 +1,736 @@
+import { AppError, ValidationError } from "./errors.ts";
+import type { FetchLike } from "./http.ts";
+import { TtlCache } from "./cache.ts";
+
+export const TMDB_BASE_URL = "https://api.themoviedb.org";
+export const TMDB_LIST_TTL_MS = 5 * 60 * 1000;
+export const TMDB_DETAILS_TTL_MS = 5 * 60 * 1000;
+export const TMDB_GENRES_TTL_MS = 60 * 60 * 1000;
+export const TMDB_TIMEOUT_MS = 8000;
+export const TMDB_MAX_PAGE = 500;
+
+export type MediaType = "movie" | "tv";
+
+export const MOVIE_FILTERS = {
+  "trending-day": "/3/trending/movie/day",
+  "trending-week": "/3/trending/movie/week",
+  popular: "/3/movie/popular",
+  "top-rated": "/3/movie/top_rated",
+  "now-playing": "/3/movie/now_playing",
+  upcoming: "/3/movie/upcoming",
+  discover: "/3/discover/movie",
+} as const;
+
+export const TV_FILTERS = {
+  "trending-day": "/3/trending/tv/day",
+  "trending-week": "/3/trending/tv/week",
+  popular: "/3/tv/popular",
+  "top-rated": "/3/tv/top_rated",
+  "on-the-air": "/3/tv/on_the_air",
+  "airing-today": "/3/tv/airing_today",
+  discover: "/3/discover/tv",
+} as const;
+
+export type MovieFilter = keyof typeof MOVIE_FILTERS;
+export type TvFilter = keyof typeof TV_FILTERS;
+
+export const MOVIE_DISCOVER_SORTS = [
+  "popularity.desc",
+  "vote_average.desc",
+  "primary_release_date.desc",
+] as const;
+
+export const TV_DISCOVER_SORTS = [
+  "popularity.desc",
+  "vote_average.desc",
+  "first_air_date.desc",
+] as const;
+
+export const MOVIE_DISCOVER_PARAMS = [
+  "page",
+  "with_genres",
+  "primary_release_year",
+  "vote_average.gte",
+  "sort_by",
+] as const;
+
+export const TV_DISCOVER_PARAMS = [
+  "page",
+  "with_genres",
+  "first_air_date_year",
+  "vote_average.gte",
+  "sort_by",
+] as const;
+
+export interface TmdbAuth {
+  headers: Record<string, string>;
+  params: Record<string, string>;
+}
+
+export interface UpstreamRequest {
+  path: string;
+  params: Record<string, string>;
+}
+
+export interface TmdbCard {
+  id: number;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  year: number | null;
+  rating: number | null;
+  overview: string;
+}
+
+export interface TmdbListResponse {
+  page: number;
+  totalPages: number;
+  totalResults: number;
+  results: TmdbCard[];
+}
+
+export interface TmdbGenre {
+  id: number;
+  name: string;
+}
+
+export interface TmdbCastMember {
+  id: number;
+  name: string;
+  character: string;
+  profilePath: string | null;
+  order: number;
+}
+
+export interface TmdbSeason {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number;
+  airDate: string | null;
+  posterPath: string | null;
+}
+
+export interface TmdbExternalIds {
+  imdbId: string | null;
+  tvdbId: number | null;
+}
+
+export interface TmdbVideo {
+  key: string;
+  site: string;
+  type: string;
+  name: string;
+}
+
+export interface TmdbDetails extends TmdbCard {
+  mediaType: MediaType;
+  runtime: number | null;
+  genres: TmdbGenre[];
+  cast: TmdbCastMember[];
+  externalIds: TmdbExternalIds;
+  seasons: TmdbSeason[];
+  videos: TmdbVideo[];
+}
+
+export class TmdbNotConfiguredError extends AppError {
+  constructor() {
+    super(
+      "tmdb_not_configured",
+      "TMDB credential is not configured. Add a TMDB API key or Read Access Token in Settings.",
+      503,
+    );
+  }
+}
+
+export class TmdbError extends AppError {
+  constructor(code: string, message: string, status = 502) {
+    super(code, message, status);
+  }
+}
+
+export function isMediaType(value: unknown): value is MediaType {
+  return value === "movie" || value === "tv";
+}
+
+function assertMediaType(value: unknown): asserts value is MediaType {
+  if (!isMediaType(value)) {
+    throw new ValidationError('type must be "movie" or "tv"');
+  }
+}
+
+export function tmdbAuth(credential: string): TmdbAuth {
+  if (typeof credential !== "string" || credential.trim() === "") {
+    throw new TmdbNotConfiguredError();
+  }
+  const token = credential.trim();
+  if (token.startsWith("eyJ")) {
+    return {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {},
+    };
+  }
+  return {
+    headers: {},
+    params: { api_key: token },
+  };
+}
+
+function paramString(raw: unknown, name: string): string {
+  if (typeof raw === "number" && Number.isFinite(raw)) return String(raw);
+  if (typeof raw !== "string") {
+    throw new ValidationError(`${name} must be a string`);
+  }
+  return raw.trim();
+}
+
+export function normalizePage(raw: unknown): number {
+  if (raw === undefined || raw === null || raw === "") return 1;
+  const str = paramString(raw, "page");
+  if (str === "") return 1;
+  if (!/^\d+$/.test(str)) {
+    throw new ValidationError("page must be a positive integer");
+  }
+  const value = Number(str);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new ValidationError("page must be a positive integer");
+  }
+  return Math.min(value, TMDB_MAX_PAGE);
+}
+
+function validateDiscoverValue(
+  type: MediaType,
+  key: string,
+  raw: unknown,
+): string {
+  const value = paramString(raw, key);
+  if (value === "") {
+    throw new ValidationError(`${key} must not be empty`);
+  }
+
+  switch (key) {
+    case "with_genres": {
+      if (!/^\d+(?:,\d+)*$/.test(value) || value.length > 500) {
+        throw new ValidationError("with_genres must be comma-separated genre ids");
+      }
+      for (const part of value.split(",")) {
+        const id = Number(part);
+        if (!Number.isSafeInteger(id) || id < 1) {
+          throw new ValidationError("with_genres must be comma-separated genre ids");
+        }
+      }
+      return value;
+    }
+    case "primary_release_year":
+    case "first_air_date_year": {
+      if (!/^\d{4}$/.test(value)) {
+        throw new ValidationError(`${key} must be a four-digit year`);
+      }
+      const year = Number(value);
+      if (year < 1870 || year > 2100) {
+        throw new ValidationError(`${key} must be between 1870 and 2100`);
+      }
+      return value;
+    }
+    case "vote_average.gte": {
+      if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) {
+        throw new ValidationError("vote_average.gte must be a number from 0 to 10");
+      }
+      const rating = Number(value);
+      if (!Number.isFinite(rating) || rating < 0 || rating > 10) {
+        throw new ValidationError("vote_average.gte must be a number from 0 to 10");
+      }
+      return value;
+    }
+    case "sort_by": {
+      const allowed: readonly string[] =
+        type === "movie" ? MOVIE_DISCOVER_SORTS : TV_DISCOVER_SORTS;
+      if (!allowed.includes(value)) {
+        throw new ValidationError(
+          `sort_by must be one of: ${allowed.join(", ")}`,
+        );
+      }
+      return value;
+    }
+    default:
+      throw new ValidationError(`Query parameter "${key}" is not allowed`);
+  }
+}
+
+export function listPath(
+  type: MediaType,
+  filter: string,
+  params: Record<string, string | number | undefined> = {},
+): UpstreamRequest {
+  assertMediaType(type);
+  if (typeof filter !== "string") {
+    throw new ValidationError("filter must be a string");
+  }
+  const filters: Record<string, string> = type === "movie" ? MOVIE_FILTERS : TV_FILTERS;
+  if (!Object.prototype.hasOwnProperty.call(filters, filter)) {
+    throw new ValidationError(`Unknown ${type} filter: ${filter}`);
+  }
+  const path = filters[filter]!;
+  const input = params ?? {};
+  if (typeof input !== "object" || Array.isArray(input)) {
+    throw new ValidationError("params must be an object");
+  }
+
+  const out: Record<string, string> = {
+    page: String(normalizePage(input.page)),
+  };
+
+  if (filter === "discover") {
+    const allowed: readonly string[] =
+      type === "movie" ? MOVIE_DISCOVER_PARAMS : TV_DISCOVER_PARAMS;
+    for (const [key, value] of Object.entries(input)) {
+      if (key === "page" || value === undefined) continue;
+      if (!allowed.includes(key)) {
+        throw new ValidationError(
+          `Query parameter "${key}" is not allowed for ${type} discover`,
+        );
+      }
+      out[key] = validateDiscoverValue(type, key, value);
+    }
+  } else {
+    for (const [key, value] of Object.entries(input)) {
+      if (key === "page" || value === undefined) continue;
+      throw new ValidationError(
+        `Query parameter "${key}" is not allowed for ${type} ${filter}`,
+      );
+    }
+  }
+
+  return { path, params: out };
+}
+
+export function searchPath(
+  type: MediaType,
+  query: string,
+  page: string | number = 1,
+): UpstreamRequest {
+  assertMediaType(type);
+  if (typeof query !== "string") {
+    throw new ValidationError("query must be a string");
+  }
+  const trimmed = query.trim();
+  if (trimmed === "") {
+    throw new ValidationError("query is required");
+  }
+  if (trimmed.length > 200) {
+    throw new ValidationError("query must be 200 characters or fewer");
+  }
+  return {
+    path: `/3/search/${type}`,
+    params: {
+      query: trimmed,
+      page: String(normalizePage(page)),
+    },
+  };
+}
+
+export function detailPath(
+  type: MediaType,
+  id: string | number,
+): UpstreamRequest {
+  assertMediaType(type);
+  let idString: string;
+  if (typeof id === "number") {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new ValidationError(`${type} id must be a positive integer`);
+    }
+    idString = String(id);
+  } else if (typeof id === "string") {
+    const trimmed = id.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      throw new ValidationError(`${type} id must be a positive integer`);
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isSafeInteger(parsed) || parsed < 1) {
+      throw new ValidationError(`${type} id must be a positive integer`);
+    }
+    idString = String(parsed);
+  } else {
+    throw new ValidationError(`${type} id must be a positive integer`);
+  }
+  return {
+    path: `/3/${type}/${idString}`,
+    params: { append_to_response: "credits,external_ids,videos" },
+  };
+}
+
+export function genresPath(type: MediaType): UpstreamRequest {
+  assertMediaType(type);
+  return { path: `/3/genre/${type}/list`, params: {} };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return value.trim() === "" ? null : value;
+}
+
+function yearFromDate(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4})(?:-|$)/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  if (!Number.isInteger(year) || year < 1 || year > 9999) return null;
+  return year;
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function nonNegativeInt(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  const n = Math.trunc(value);
+  if (n < 0) return 0;
+  return Math.min(n, Number.MAX_SAFE_INTEGER);
+}
+
+function reportedPage(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1;
+  const n = Math.trunc(value);
+  if (n < 1) return 1;
+  return Math.min(n, TMDB_MAX_PAGE);
+}
+
+export function normalizeCard(raw: unknown, type: MediaType): TmdbCard {
+  assertMediaType(type);
+  const obj = asRecord(raw);
+  const isTv = type === "tv";
+
+  const titleCandidates = isTv
+    ? [obj.name, obj.title, obj.original_name, obj.original_title]
+    : [obj.title, obj.name, obj.original_title, obj.original_name];
+  let title = "";
+  for (const candidate of titleCandidates) {
+    const value = nonEmptyString(candidate);
+    if (value !== null) {
+      title = value;
+      break;
+    }
+  }
+
+  const date = isTv ? obj.first_air_date : obj.release_date;
+  const idValue = obj.id;
+  const id =
+    typeof idValue === "number" && Number.isFinite(idValue)
+      ? Math.trunc(idValue)
+      : 0;
+
+  return {
+    id,
+    title,
+    posterPath: nonEmptyString(obj.poster_path),
+    backdropPath: nonEmptyString(obj.backdrop_path),
+    year: yearFromDate(date),
+    rating: finiteNumber(obj.vote_average),
+    overview: typeof obj.overview === "string" ? obj.overview : "",
+  };
+}
+
+export function normalizeList(raw: unknown, type: MediaType): TmdbListResponse {
+  assertMediaType(type);
+  const obj = asRecord(raw);
+  const rawResults = Array.isArray(obj.results) ? obj.results : [];
+  return {
+    page: reportedPage(obj.page),
+    totalPages: Math.min(nonNegativeInt(obj.total_pages), TMDB_MAX_PAGE),
+    totalResults: nonNegativeInt(obj.total_results),
+    results: rawResults.map((item) => normalizeCard(item, type)),
+  };
+}
+
+export function normalizeGenres(raw: unknown): { genres: TmdbGenre[] } {
+  const obj = asRecord(raw);
+  const rawGenres = Array.isArray(obj.genres) ? obj.genres : [];
+  const genres: TmdbGenre[] = [];
+  for (const item of rawGenres) {
+    const entry = asRecord(item);
+    if (
+      typeof entry.id === "number" &&
+      Number.isFinite(entry.id) &&
+      typeof entry.name === "string"
+    ) {
+      genres.push({ id: Math.trunc(entry.id), name: entry.name });
+    }
+  }
+  return { genres };
+}
+
+export function normalizeDetails(
+  raw: unknown,
+  type: MediaType,
+): TmdbDetails {
+  assertMediaType(type);
+  const obj = asRecord(raw);
+  const card = normalizeCard(raw, type);
+
+  let runtime: number | null = null;
+  if (type === "movie") {
+    const value = finiteNumber(obj.runtime);
+    if (value !== null && value >= 0) runtime = value;
+  } else {
+    const list = Array.isArray(obj.episode_run_time) ? obj.episode_run_time : [];
+    for (const item of list) {
+      const value = finiteNumber(item);
+      if (value !== null && value >= 0) {
+        runtime = value;
+        break;
+      }
+    }
+    if (runtime === null) {
+      const value = finiteNumber(obj.runtime);
+      if (value !== null && value >= 0) runtime = value;
+    }
+  }
+
+  const genres = normalizeGenres({ genres: obj.genres }).genres;
+
+  const credits = asRecord(obj.credits);
+  const rawCast = Array.isArray(credits.cast) ? credits.cast : [];
+  const cast: TmdbCastMember[] = rawCast.map((item) => {
+    const entry = asRecord(item);
+    const idValue = finiteNumber(entry.id);
+    const orderValue = finiteNumber(entry.order);
+    return {
+      id: idValue === null ? 0 : Math.trunc(idValue),
+      name: typeof entry.name === "string" ? entry.name : "",
+      character: typeof entry.character === "string" ? entry.character : "",
+      profilePath: nonEmptyString(entry.profile_path),
+      order: orderValue === null ? 0 : Math.trunc(orderValue),
+    };
+  });
+
+  const external = asRecord(obj.external_ids);
+  const tvdbValue = finiteNumber(external.tvdb_id);
+  const externalIds: TmdbExternalIds = {
+    imdbId: nonEmptyString(external.imdb_id),
+    tvdbId: tvdbValue === null ? null : Math.trunc(tvdbValue),
+  };
+
+  const videosObj = asRecord(obj.videos);
+  const rawVideos = Array.isArray(videosObj.results) ? videosObj.results : [];
+  const videos: TmdbVideo[] = [];
+  for (const item of rawVideos) {
+    const entry = asRecord(item);
+    const key = nonEmptyString(entry.key);
+    if (key === null) continue;
+    videos.push({
+      key,
+      site: typeof entry.site === "string" ? entry.site : "",
+      type: typeof entry.type === "string" ? entry.type : "",
+      name: typeof entry.name === "string" ? entry.name : "",
+    });
+  }
+
+  const rawSeasons = Array.isArray(obj.seasons) ? obj.seasons : [];
+  const seasons: TmdbSeason[] = rawSeasons.map((item) => {
+    const entry = asRecord(item);
+    const seasonValue = finiteNumber(entry.season_number);
+    const episodeValue = finiteNumber(entry.episode_count);
+    return {
+      seasonNumber: seasonValue === null ? 0 : Math.trunc(seasonValue),
+      name: typeof entry.name === "string" ? entry.name : "",
+      episodeCount: episodeValue === null ? 0 : Math.trunc(episodeValue),
+      airDate: nonEmptyString(entry.air_date),
+      posterPath: nonEmptyString(entry.poster_path),
+    };
+  });
+
+  return {
+    ...card,
+    mediaType: type,
+    runtime,
+    genres,
+    cast,
+    externalIds,
+    seasons,
+    videos,
+  };
+}
+
+function fingerprint(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${(hash >>> 0).toString(16)}:${value.length}`;
+}
+
+function isTimeoutLike(err: unknown): boolean {
+  if (typeof err !== "object" || err === null || !("name" in err)) return false;
+  const name = (err as { name?: unknown }).name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+export interface TmdbClientOptions {
+  credential?: string;
+  fetchImpl?: FetchLike;
+  cache?: TtlCache<unknown>;
+  timeoutMs?: number;
+}
+
+export class TmdbClient {
+  private readonly credential?: string;
+  private readonly fetchImpl: FetchLike;
+  private readonly cache: TtlCache<unknown>;
+  private readonly timeoutMs: number;
+
+  constructor(options: TmdbClientOptions = {}) {
+    this.credential = options.credential;
+    this.fetchImpl =
+      options.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.cache = options.cache ?? new TtlCache<unknown>();
+    this.timeoutMs = options.timeoutMs ?? TMDB_TIMEOUT_MS;
+  }
+
+  private requireCredential(): string {
+    const token =
+      typeof this.credential === "string" ? this.credential.trim() : "";
+    if (token === "") throw new TmdbNotConfiguredError();
+    return token;
+  }
+
+  private cacheKey(req: UpstreamRequest, credential: string): string {
+    const params = new URLSearchParams();
+    for (const key of Object.keys(req.params).sort()) {
+      params.set(key, req.params[key]!);
+    }
+    return `${fingerprint(credential)}|${req.path}?${params.toString()}`;
+  }
+
+  private async getJson(
+    req: UpstreamRequest,
+    credential: string,
+  ): Promise<unknown> {
+    const auth = tmdbAuth(credential);
+    const url = new URL(req.path, TMDB_BASE_URL);
+    for (const [key, value] of Object.entries(req.params)) {
+      url.searchParams.set(key, value);
+    }
+    for (const [key, value] of Object.entries(auth.params)) {
+      url.searchParams.set(key, value);
+    }
+
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url.toString(), {
+        method: "GET",
+        headers: { accept: "application/json", ...auth.headers },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (err) {
+      if (isTimeoutLike(err)) {
+        throw new TmdbError(
+          "tmdb_unreachable",
+          "TMDB request timed out. Check the server's network connection and try again.",
+          502,
+        );
+      }
+      throw new TmdbError(
+        "tmdb_unreachable",
+        "Could not reach TMDB. Check the server's network connection and try again.",
+        502,
+      );
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      throw new TmdbError(
+        "tmdb_auth_failed",
+        `TMDB rejected the credential (HTTP ${res.status}). Check the API key or Read Access Token in Settings.`,
+        401,
+      );
+    }
+    if (res.status === 404) {
+      throw new TmdbError(
+        "tmdb_not_found",
+        "TMDB could not find that title (HTTP 404).",
+        404,
+      );
+    }
+    if (!res.ok) {
+      throw new TmdbError(
+        "tmdb_error",
+        `TMDB returned HTTP ${res.status}.`,
+        502,
+      );
+    }
+
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch {
+      throw new TmdbError(
+        "tmdb_error",
+        "TMDB returned an invalid response.",
+        502,
+      );
+    }
+    if (data === null || typeof data !== "object") {
+      throw new TmdbError(
+        "tmdb_error",
+        "TMDB returned an invalid response.",
+        502,
+      );
+    }
+    return data;
+  }
+
+  private async cached<T>(
+    req: UpstreamRequest,
+    ttlMs: number,
+    normalize: (raw: unknown) => T,
+  ): Promise<T> {
+    const credential = this.requireCredential();
+    const key = this.cacheKey(req, credential);
+    const cachedValue = this.cache.get(key);
+    if (cachedValue !== undefined) return cachedValue as T;
+    const data = await this.getJson(req, credential);
+    const value = normalize(data);
+    this.cache.set(key, value, ttlMs);
+    return value;
+  }
+
+  async list(
+    type: MediaType,
+    filter: string,
+    params: Record<string, string | number | undefined> = {},
+  ): Promise<TmdbListResponse> {
+    const req = listPath(type, filter, params);
+    return await this.cached(req, TMDB_LIST_TTL_MS, (raw) =>
+      normalizeList(raw, type),
+    );
+  }
+
+  async search(
+    type: MediaType,
+    query: string,
+    page: string | number = 1,
+  ): Promise<TmdbListResponse> {
+    const req = searchPath(type, query, page);
+    return await this.cached(req, TMDB_LIST_TTL_MS, (raw) =>
+      normalizeList(raw, type),
+    );
+  }
+
+  async details(type: MediaType, id: string | number): Promise<TmdbDetails> {
+    const req = detailPath(type, id);
+    return await this.cached(req, TMDB_DETAILS_TTL_MS, (raw) =>
+      normalizeDetails(raw, type),
+    );
+  }
+
+  async genres(type: MediaType): Promise<{ genres: TmdbGenre[] }> {
+    const req = genresPath(type);
+    return await this.cached(req, TMDB_GENRES_TTL_MS, normalizeGenres);
+  }
+}

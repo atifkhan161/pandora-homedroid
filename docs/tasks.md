@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–2 complete; Task 3 not started.**
+> Status: **Tasks 1–3 complete; Task 4 not started.**
 
 ---
 
@@ -59,18 +59,18 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 3 — TMDB backend proxy
 
-- [ ] **3. Allowlisted TMDB client, routes, normalization, cache**
+- [x] **3. Allowlisted TMDB client, routes, normalization, cache**
   - _Requirements:_ R3.1–R3.6; `PLAN.md` §2.2, §5.1
   - _Properties:_ CP9, CP10, CP11
-  - [ ] 3.1 **Property tests first** in `tests/property/tmdb.test.ts`:
+  - [x] 3.1 **Property tests first** in `tests/property/tmdb.test.ts`:
     - **CP9 — auth selection (R3.1, invariant):** tokens starting `eyJ` produce `Authorization: Bearer` and no `api_key`; any other credential produces `api_key` query and no Authorization header.
     - **CP10 — allowlisted requests (R3.2, R3.3, invariant):** every valid movie/TV filter maps to its allowlisted endpoint; unknown filters/types are rejected; Discover forwards only allowlisted params.
     - **CP11 — normalization & cache (R3.4, R3.5, invariant):** normalized cards always have the full shape (`id, title, posterPath, backdropPath, year, rating, overview`) and pagination meta; a second cached request performs no upstream fetch; page cap is 500.
-  - [ ] 3.2 Confirm red before implementing.
-  - [ ] 3.3 `server/lib/tmdb.ts` + `server/lib/cache.ts`: typed client, 8 s timeout, TTL cache (5 min lists/details, 1 h genres), normalization, page cap, error mapping.
-  - [ ] 3.4 Routes: `GET /api/tmdb/movies/:filter`, `/api/tmdb/tv/:filter`, `/api/tmdb/search`, `/api/tmdb/movie/:id`, `/api/tmdb/tv/:id` (`append_to_response=credits,external_ids,videos`), `/api/tmdb/genres/:type`.
-  - [ ] 3.5 Route-handler tests with stubbed `fetch`: shapes, cache hit, 401/404/timeout mapping, missing credentials → actionable not-configured error.
-  - [ ] 3.6 Mark `[x]` after `bun test` passes.
+  - [x] 3.2 Confirm red before implementing.
+  - [x] 3.3 `server/lib/tmdb.ts` + `server/lib/cache.ts`: typed client, 8 s timeout, TTL cache (5 min lists/details, 1 h genres), normalization, page cap, error mapping.
+  - [x] 3.4 Routes: `GET /api/tmdb/movies/:filter`, `/api/tmdb/tv/:filter`, `/api/tmdb/search`, `/api/tmdb/movie/:id`, `/api/tmdb/tv/:id` (`append_to_response=credits,external_ids,videos`), `/api/tmdb/genres/:type`.
+  - [x] 3.5 Route-handler tests with stubbed `fetch`: shapes, cache hit, 401/404/timeout mapping, missing credentials → actionable not-configured error.
+  - [x] 3.6 Mark `[x]` after `bun test` passes.
 
 ---
 
