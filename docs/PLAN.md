@@ -2,7 +2,7 @@
 
 A basic installable PWA that browses movies and TV shows from TMDB, finds torrents through qBittorrent's search engine, and sends them to qBittorrent for download. Built **mobile-screen-first with a native-app feel** in **vanilla JavaScript with Basecoat (the shadcn/ui look for plain HTML)**, and deployed with **Homedroid's basic deployment engine** (Git deployment, Bun runtime).
 
-Status: **Tasks 1–3 complete — scaffold + settings store/API + TMDB proxy; Tasks 4–10 pending.** Port **8790** confirmed.
+Status: **Tasks 1–4 complete — scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher; Tasks 5–10 pending.** Port **8790** confirmed.
 
 📚 **Research notes:** [`RESEARCH.md`](./RESEARCH.md) — every source, URL, and finding behind this plan.
 

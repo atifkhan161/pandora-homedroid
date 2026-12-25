@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 import path from "node:path";
+import { handleQbt } from "./routes/qbt.ts";
 import { handleSettings } from "./routes/settings.ts";
 import { handleTmdb } from "./routes/tmdb.ts";
 import type { TtlCache } from "./lib/cache.ts";
@@ -19,6 +20,11 @@ export interface HandleOptions {
   fetchImpl?: FetchLike;
   tmdbCache?: TtlCache<unknown>;
   tmdbTimeoutMs?: number;
+  qbtTimeoutMs?: number;
+  qbtPollIntervalMs?: number;
+  qbtSearchTimeoutMs?: number;
+  qbtSleep?: (ms: number) => Promise<void>;
+  qbtNow?: () => number;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -170,6 +176,17 @@ export async function handleRequest(
         fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
         cache: opts.tmdbCache,
         timeoutMs: opts.tmdbTimeoutMs,
+      });
+    }
+    if (pathname === "/api/qbt" || pathname.startsWith("/api/qbt/")) {
+      return handleQbt(req, {
+        env: opts.env ?? process.env,
+        fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
+        timeoutMs: opts.qbtTimeoutMs,
+        pollIntervalMs: opts.qbtPollIntervalMs,
+        searchTimeoutMs: opts.qbtSearchTimeoutMs,
+        sleep: opts.qbtSleep,
+        now: opts.qbtNow,
       });
     }
     return errorResponse(404, "not_found", "API route not found");

@@ -6,7 +6,7 @@ Guide for coding agents working in this repository. Read [`docs/PLAN.md`](./docs
 
 **Pandora HomeDroid** is an installable PWA that browses movies and TV shows from TMDB, searches torrents through qBittorrent's search engine, and sends results to qBittorrent for download. It is built **mobile-screen-first with a native-app feel** for a personal home server running **Homedroid** (`https://github.com/sudiptacmd/homedroid`) on an Android phone.
 
-Current status: **Tasks 1–3 complete (scaffold + settings store/API + TMDB proxy); Task 4 not started.** `docs/PLAN.md` holds scope, architecture, routes, and verified API facts; `docs/requirements.md`, `docs/design.md`, and `docs/tasks.md` hold the testable contract and the ordered task queue.
+Current status: **Tasks 1–4 complete (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher); Task 5 not started.** `docs/PLAN.md` holds scope, architecture, routes, and verified API facts; `docs/requirements.md`, `docs/design.md`, and `docs/tasks.md` hold the testable contract and the ordered task queue.
 
 ## Non-negotiable constraints
 

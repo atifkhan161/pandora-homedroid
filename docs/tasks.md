@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–3 complete; Task 4 not started.**
+> Status: **Tasks 1–4 complete; Task 5 not started.**
 
 ---
 
@@ -76,18 +76,18 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 4 — qBittorrent backend + title matcher
 
-- [ ] **4. qBittorrent client, search lifecycle, title filter/rank, download, torrents, plugins**
+- [x] **4. qBittorrent client, search lifecycle, title filter/rank, download, torrents, plugins**
   - _Requirements:_ R4.1–R4.6; `PLAN.md` §2.3, §5.1–§5.4
   - _Properties:_ CP12, CP13, CP14, CP15, CP16
-  - [ ] 4.1 **Property tests first**:
+  - [x] 4.1 **Property tests first**:
     - `tests/property/match.test.ts` — **CP14 (R4.3, invariant + idempotence):** `normalizeName` is idempotent, strips diacritics/case/punctuation; returned rows always contain every significant title token as exact/prefix token; sorted by score then seeders/leechers descending; never more than 50 rows; year/season boost behaves; non-matching seasons sink when markers exist; safe on empty/short input.
     - `tests/property/qbt.test.ts` — **CP12 (R4.1, invariant):** API-key mode sends `Authorization: Bearer`; cookie mode captures `SID`/`QBT_SID_<port>`, sends `Referer`/`Origin`, and re-logins exactly once after 403. **CP13 (R4.2, invariant):** for success, timeout, and upstream error, both `stop` and `delete` are called. **CP15 (R4.4, invariant):** `downloadTorrent` with `pluginName` when known, `torrents/add` fallback when missing or failing. **CP16 (R4.6, invariant):** `guardBaseUrl` accepts only `http(s)` and strips credentials.
-  - [ ] 4.2 Confirm red before implementing.
-  - [ ] 4.3 `server/lib/match.ts`: pure title filter/rank per plan §5.2 step 5.
-  - [ ] 4.4 `server/lib/qbt.ts`: auth strategies, timeouts, typed errors, search lifecycle with `finally` cleanup, download flow, torrents/transfer/pause/resume, plugins list/install.
-  - [ ] 4.5 Routes: `POST /api/qbt/search`, `POST /api/qbt/download`, `GET /api/qbt/torrents`, `POST /api/qbt/torrents/:hash/:action`, `GET /api/qbt/plugins`, `POST /api/qbt/plugins/install`.
-  - [ ] 4.6 Route tests with stubbed `fetch` for success/409/no-plugin/timeout/error states.
-  - [ ] 4.7 Mark `[x]` after `bun test` passes.
+  - [x] 4.2 Confirm red before implementing.
+  - [x] 4.3 `server/lib/match.ts`: pure title filter/rank per plan §5.2 step 5.
+  - [x] 4.4 `server/lib/qbt.ts`: auth strategies, timeouts, typed errors, search lifecycle with `finally` cleanup, download flow, torrents/transfer/pause/resume, plugins list/install.
+  - [x] 4.5 Routes: `POST /api/qbt/search`, `POST /api/qbt/download`, `GET /api/qbt/torrents`, `POST /api/qbt/torrents/:hash/:action`, `GET /api/qbt/plugins`, `POST /api/qbt/plugins/install`.
+  - [x] 4.6 Route tests with stubbed `fetch` for success/409/no-plugin/timeout/error states.
+  - [x] 4.7 Mark `[x]` after `bun test` passes.
 
 ---
 
