@@ -1,0 +1,177 @@
+# Pandora HomeDroid — Task List
+
+Implementation tasks derived from [`requirements.md`](./requirements.md), [`design.md`](./design.md), [`PLAN.md`](./PLAN.md) and [`RESEARCH.md`](./RESEARCH.md), executed with the **kiro-wf** workflow.
+
+## Workflow
+
+1. Pick the next unchecked task below and its `_Requirements` / `_Properties`.
+2. Read the matching acceptance criteria in `requirements.md` and correctness properties/interfaces in `design.md`.
+3. **Property tests first** in `tests/property/` with `fast-check`, each test named by its property ID (CP#) and requirement IDs.
+4. Run them and confirm they fail for the missing behavior (red).
+5. Implement the task in the project stack (vanilla JS + Basecoat frontend, TypeScript on Bun backend).
+6. Run `bun test` (plus typecheck/lint/build where defined).
+7. Mark the task `[x]` only after all checks pass.
+
+> Status: **Task 1 not started — awaiting go-ahead.** No application code exists yet.
+
+---
+
+## Task 1 — Scaffold: basic HTML page served by `bun start`, deploy-ready
+
+Make the repo a runnable, deployable project: a basic HTML page served by a Bun server started with `bun run start`, Basecoat assets vendored at build time, and the Homedroid deployment config in place.
+
+- [ ] **1. Scaffold: basic HTML + Bun server + deploy config**
+  - _Requirements:_ R1.1–R1.8; `PLAN.md` §3, §6.5, §8, §9
+  - _Properties:_ CP1, CP2, CP3, CP4
+  - [ ] 1.1 **Property tests first** in `tests/property/server.test.ts`:
+    - **CP1 — static path containment (R1.6, invariant):** for any URL path (including `..`, encoded traversal, null bytes, backslashes), `resolveStaticPath(publicDir, path)` never resolves outside `publicDir`; malicious paths return rejected/null.
+    - **CP2 — server config defaults (R1.2, invariant):** `resolveServerConfig(env)` defaults to `127.0.0.1:8787`; valid `HOST`/`PORT` env values are honored; invalid ports fall back safely.
+    - **CP3 — API classification (R1.3, R1.7, invariant):** any request to `/api/health` returns 200 `{ok:true}`; any unknown `/api/*` path returns JSON 404.
+    - **CP4 — SPA fallback (R1.4, R1.5, invariant):** `/` and any extension-less non-API GET path return `index.html` with HTML content type.
+  - [ ] 1.2 Run the new tests before implementing and confirm the expected failures (red — missing implementation, not import errors).
+  - [ ] 1.3 Create `package.json` (`type: "module"`; scripts `dev`, `build`, `start`, `test`, `typecheck`; dependency `basecoat-css@1.5.2`; devDependencies `fast-check`, `typescript`, `@types/bun`), `tsconfig.json` (strict, `noEmit`, includes `server/`, `scripts/`, `tests/`), `.gitignore` (`node_modules`, `data/`, `.DS_Store`), and commit `bun.lock` so Homedroid detects the Bun runtime.
+  - [ ] 1.4 `scripts/build.ts`: copy `basecoat.cdn.min.css` → `public/vendor/basecoat/basecoat.css` and `js/all.min.js` → `public/vendor/basecoat/all.min.js`; fail loudly with a non-zero exit if sources are missing; print a summary (R1.1).
+  - [ ] 1.5 `public/index.html` + `public/css/app.css` + `public/js/app.js`: basic mobile-first HTML shell (viewport `width=device-width, initial-scale=1, viewport-fit=cover`, `theme-color #0b0d12`, dark background, title "Pandora", local Basecoat CSS + `app.css`, "Pandora is running" placeholder + link to `/api/health`); minimal ES module (no framework, no build step).
+  - [ ] 1.6 `server/app.ts` + `server/index.ts`: request handler + `Bun.serve` binding `process.env.HOST ?? "127.0.0.1"` and `process.env.PORT ?? 8787`; `/api/health`; static files from `public/` with correct `Content-Type`; server-side path traversal protection; SPA fallback for unknown non-API GET paths; JSON 404 for unknown `/api/*`; startup log of listen address (R1.2–R1.7).
+  - [ ] 1.7 `.homedroid/pipeline.json`: pipeline step running `bun test` before each new version starts (R1.8).
+  - [ ] 1.8 Verify: `bun install && bun run build && bun test` green; `PORT=8790 bun run start` then `curl` `/` (HTML 200), `/api/health` (`{ok:true}`), `/movies/popular` (HTML shell), `/api/nope` (JSON 404); `public/vendor/basecoat/` contains both files.
+  - [ ] 1.9 Mark task `[x]` after all checks pass.
+
+---
+
+## Task 2 — Settings & persistence (Homedroid-safe)
+
+- [ ] **2. Settings store, API, connection tests**
+  - _Requirements:_ R2.1–R2.6; `PLAN.md` §4, §5.1
+  - _Properties:_ CP5, CP6, CP7, CP8, CP16 (URL input)
+  - [ ] 2.1 **Property tests first** in `tests/property/settings.test.ts`:
+    - **CP5 — secret masking (R2.3, invariant):** for any settings values, the serialized masked view never contains any raw secret value, only hints and sources.
+    - **CP6 — resolution precedence (R2.2, invariant):** for any saved/env combination, resolution is `saved → env → none` and the reported source matches the value used.
+    - **CP7 — save semantics (R2.4, invariant + idempotence):** empty secret keeps the existing secret; explicit clear removes it; saving the same data twice yields an identical file.
+    - **CP8 — storage location & permissions (R2.1, invariant):** settings path resolves outside the repo checkout (`$PANDORA_DATA_DIR` or `~/.config/pandora-homedroid/settings.json`); saved file mode is `0600`.
+  - [ ] 2.2 Confirm the new tests fail for the right reason before implementing (red).
+  - [ ] 2.3 `server/lib/settings.ts`: path resolution, load/save (atomic write, `0600`), env fallback (`TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`), masked view, defaults (`QBT_URL` → `http://127.0.0.1:8081` on Homedroid), credential validation.
+  - [ ] 2.4 Routes: `GET /api/settings`, `PUT /api/settings` (empty secret keeps, explicit clear flags, `http(s)` URL validation), `POST /api/settings/test` (live TMDB/qBittorrent checks + diagnostics).
+  - [ ] 2.5 Route-handler tests with injected fake `fetch` (no live credentials).
+  - [ ] 2.6 Mark `[x]` after `bun test` passes.
+
+---
+
+## Task 3 — TMDB backend proxy
+
+- [ ] **3. Allowlisted TMDB client, routes, normalization, cache**
+  - _Requirements:_ R3.1–R3.6; `PLAN.md` §2.2, §5.1
+  - _Properties:_ CP9, CP10, CP11
+  - [ ] 3.1 **Property tests first** in `tests/property/tmdb.test.ts`:
+    - **CP9 — auth selection (R3.1, invariant):** tokens starting `eyJ` produce `Authorization: Bearer` and no `api_key`; any other credential produces `api_key` query and no Authorization header.
+    - **CP10 — allowlisted requests (R3.2, R3.3, invariant):** every valid movie/TV filter maps to its allowlisted endpoint; unknown filters/types are rejected; Discover forwards only allowlisted params.
+    - **CP11 — normalization & cache (R3.4, R3.5, invariant):** normalized cards always have the full shape (`id, title, posterPath, backdropPath, year, rating, overview`) and pagination meta; a second cached request performs no upstream fetch; page cap is 500.
+  - [ ] 3.2 Confirm red before implementing.
+  - [ ] 3.3 `server/lib/tmdb.ts` + `server/lib/cache.ts`: typed client, 8 s timeout, TTL cache (5 min lists/details, 1 h genres), normalization, page cap, error mapping.
+  - [ ] 3.4 Routes: `GET /api/tmdb/movies/:filter`, `/api/tmdb/tv/:filter`, `/api/tmdb/search`, `/api/tmdb/movie/:id`, `/api/tmdb/tv/:id` (`append_to_response=credits,external_ids,videos`), `/api/tmdb/genres/:type`.
+  - [ ] 3.5 Route-handler tests with stubbed `fetch`: shapes, cache hit, 401/404/timeout mapping, missing credentials → actionable not-configured error.
+  - [ ] 3.6 Mark `[x]` after `bun test` passes.
+
+---
+
+## Task 4 — qBittorrent backend + title matcher
+
+- [ ] **4. qBittorrent client, search lifecycle, title filter/rank, download, torrents, plugins**
+  - _Requirements:_ R4.1–R4.6; `PLAN.md` §2.3, §5.1–§5.4
+  - _Properties:_ CP12, CP13, CP14, CP15, CP16
+  - [ ] 4.1 **Property tests first**:
+    - `tests/property/match.test.ts` — **CP14 (R4.3, invariant + idempotence):** `normalizeName` is idempotent, strips diacritics/case/punctuation; returned rows always contain every significant title token as exact/prefix token; sorted by score then seeders/leechers descending; never more than 50 rows; year/season boost behaves; non-matching seasons sink when markers exist; safe on empty/short input.
+    - `tests/property/qbt.test.ts` — **CP12 (R4.1, invariant):** API-key mode sends `Authorization: Bearer`; cookie mode captures `SID`/`QBT_SID_<port>`, sends `Referer`/`Origin`, and re-logins exactly once after 403. **CP13 (R4.2, invariant):** for success, timeout, and upstream error, both `stop` and `delete` are called. **CP15 (R4.4, invariant):** `downloadTorrent` with `pluginName` when known, `torrents/add` fallback when missing or failing. **CP16 (R4.6, invariant):** `guardBaseUrl` accepts only `http(s)` and strips credentials.
+  - [ ] 4.2 Confirm red before implementing.
+  - [ ] 4.3 `server/lib/match.ts`: pure title filter/rank per plan §5.2 step 5.
+  - [ ] 4.4 `server/lib/qbt.ts`: auth strategies, timeouts, typed errors, search lifecycle with `finally` cleanup, download flow, torrents/transfer/pause/resume, plugins list/install.
+  - [ ] 4.5 Routes: `POST /api/qbt/search`, `POST /api/qbt/download`, `GET /api/qbt/torrents`, `POST /api/qbt/torrents/:hash/:action`, `GET /api/qbt/plugins`, `POST /api/qbt/plugins/install`.
+  - [ ] 4.6 Route tests with stubbed `fetch` for success/409/no-plugin/timeout/error states.
+  - [ ] 4.7 Mark `[x]` after `bun test` passes.
+
+---
+
+## Task 5 — Mobile shell, Basecoat, native-feel components, PWA
+
+- [ ] **5. Mobile-first app shell + native components + PWA assets**
+  - _Requirements:_ R5.1–R5.6; `PLAN.md` §6.2, §6.5, §7.1–§7.4
+  - _Properties:_ CP17, CP18
+  - [ ] 5.1 **Property tests first** in `tests/property/frontend.test.ts`:
+    - **CP17 — HTML escaping (R5.4, invariant):** `escapeHtml` escapes `< > & " '` for any string; rendered templates contain no injected markup characters.
+    - **CP18 — route matching (R5.4, invariant):** every declared route pattern maps to the right page/params; `/tv/:filter` vs `/tv/:id` disambiguate; unknown paths map to not-found.
+    - Plus helpers: `format.js` (bytes, runtime, dates, TMDB image URLs) and route-filter maps.
+  - [ ] 5.2 Confirm red before implementing.
+  - [ ] 5.3 `public/index.html`: full mobile shell meta (`viewport-fit=cover`, `theme-color`, iOS web-app tags, `mobile-web-app-capable`), local Basecoat + `app.css`, `<main id="app">`, live region, toast container, update toast.
+  - [ ] 5.4 `public/css/app.css`: mobile-first native design system — system fonts, safe-area padding, `100dvh`/`100vh` fallback, blurred header/tab bar, large-title header, bottom sheets, segmented control, chip scroller (`scroll-snap`), 2-column poster grid, skeletons, press states, 44×44 targets, inputs ≥ 16 px, `overscroll-behavior`, dark + light theme, reduced-motion rules.
+  - [ ] 5.5 Components in `public/js/components/`: `tab-bar.js`, `app-header.js`, `bottom-sheet.js`, `segmented.js`, `chip-scroller.js`, `poster-card.js`, `poster-grid.js`, `transitions.js`, `haptics.js`, `toast.js`, `skeleton.js`, `app-shell.js`.
+  - [ ] 5.6 `public/js/router.js`, `app.js`, `api.js`, `format.js`, `icons.js`: history router with params/cleanup/scroll restore/transition direction; fetch wrapper with unified errors; inline Lucide SVG icons.
+  - [ ] 5.7 PWA assets: `public/manifest.webmanifest`, `scripts/gen-icons.ts` + generated icons, `public/sw.js` (versioned precache, capped image cache, network-first `/api/tmdb/*`, network-only `/api/qbt/*` + `/api/settings*`, offline fallback), `public/offline.html`, offline/install banner handling.
+  - [ ] 5.8 Verify: `bun run build` assets present; `bun test`; syntax-check every `public/js/**/*.js`.
+  - [ ] 5.9 Mark `[x]` after checks pass.
+
+---
+
+## Task 6 — Browse pages: Movies, TV, Search
+
+- [ ] **6. Movies, TV, Search pages with filters + infinite scroll**
+  - _Requirements:_ R6.1–R6.3; `PLAN.md` §6.1, §6.3, §7.3 items 2–3
+  - _Properties:_ CP20
+  - [ ] 6.1 **Property tests first** in `tests/property/browse.test.ts` — **CP20 (R6.1–R6.3, stateful model):** the list reducer dedupes by id, appends pages, stops at `totalPages`/500, resets on filter change, caches per filter key; filter definitions cover every movie/TV filter; discover query builder validates genre/year/rating/sort.
+  - [ ] 6.2 Confirm red before implementing.
+  - [ ] 6.3 `public/js/list.js`: infinite-scroll controller (`IntersectionObserver` sentinel 600 px, dedupe, end state, error+retry, per-filter cache, skeletons).
+  - [ ] 6.4 `public/js/pages/movies.js`: large title, chip scroller (Trending Day/Week, Popular, Top Rated, Now Playing, Upcoming, Discover), Discover bottom sheet (genres, year, min rating, sort), 2-column grid, infinite scroll.
+  - [ ] 6.5 `public/js/pages/tv.js`: same for TV filters (Trending Day/Week, Popular, Top Rated, On The Air, Airing Today, Discover with first-air year).
+  - [ ] 6.6 `public/js/pages/search.js`: autofocused 16 px field, Movies/TV segmented control, recent searches (localStorage), debounce, infinite scroll, empty/error states.
+  - [ ] 6.7 Mark `[x]` after `bun test` passes.
+
+---
+
+## Task 7 — Detail pages + Torrent bottom sheet
+
+- [ ] **7. Movie/TV detail pages and the torrent search sheet**
+  - _Requirements:_ R7.1–R7.3; `PLAN.md` §6.4, §7.3 items 4–5
+  - _Properties:_ CP19
+  - [ ] 7.1 **Property tests first** in `tests/property/detail.test.ts` — **CP19 (R7.2, R7.3, invariant):** prefill builder produces `Title Year` for movies and `Title S01` (zero-padded) for TV for any title/year/season; season list derivation from TMDB seasons; error message mapping covers every qbt error state (409, no plugins, unconfigured, unreachable, partial, empty).
+  - [ ] 7.2 Confirm red before implementing.
+  - [ ] 7.3 `public/js/pages/movie-detail.js` and `tv-detail.js`: full-bleed backdrop + gradient, poster, title/year, rating/runtime/genres, expandable overview, cast scroller, TV season chips, sticky "Find Torrents" CTA, back button, shared-element transition hook.
+  - [ ] 7.4 `public/js/components/torrent-sheet.js`: bottom sheet ~90dvh with drag handle/snap/dismiss/focus trap, header "Torrents — <Title>", prefilled editable query + season selector, auto-search, sticky search input, result rows (clamped filename, size, seeders/leechers, site, Download → busy → "Sent ✓"), skeleton/empty/partial/error/unconfigured/no-plugin states with links.
+  - [ ] 7.5 Wire `POST /api/qbt/download` with per-row busy state, haptic tap, toast feedback.
+  - [ ] 7.6 Mark `[x]` after `bun test` passes.
+
+---
+
+## Task 8 — Torrents page + Settings page
+
+- [ ] **8. qBittorrent activity page and settings panel**
+  - _Requirements:_ R8.1–R8.2; `PLAN.md` §4, §7.3 items 6–7
+  - _Properties:_ CP21, CP22
+  - [ ] 8.1 **Property tests first** in `tests/property/pages.test.ts`:
+    - **CP21 (R8.1, invariant):** torrent state filter mapping (All/Downloading/Seeding/Completed/Stopped) partitions states correctly; formatting helpers for size/progress/ETA/speed are deterministic.
+    - **CP22 (R8.2, invariant):** settings form payload builder omits empty secrets (keep existing), includes explicit clear flags, and validates qBittorrent URLs.
+  - [ ] 8.2 Confirm red before implementing.
+  - [ ] 8.3 `public/js/pages/torrents.js`: large title, 2 speed stat cards, segmented state filter, torrent cards with progress/state/size/seeds/speed/ETA + 44 px pause/resume, refresh button + 3 s polling while visible, plugin diagnostics card (version, plugin count, Python hint) + install-plugin-by-URL helper.
+  - [ ] 8.4 `public/js/pages/settings.js`: grouped inset cards (TMDB credential, qBittorrent URL + API key + collapsible username/password), Test buttons with inline diagnostics, Save/Clear, source badges (`saved`/`env`/`none`), theme override, toasts; never renders stored secrets.
+  - [ ] 8.5 Mark `[x]` after `bun test` passes.
+
+---
+
+## Task 9 — Desktop enhancement, polish, full verification
+
+- [ ] **9. Tablet/desktop enhancement + verification pass**
+  - _Requirements:_ R9.1–R9.2; `PLAN.md` §7.1, §7.3 item 8, §11
+  - [ ] 9.1 Desktop/tablet CSS ≥ 768 px: 3–5 column poster grid, optional left rail replacing the bottom tab bar, centered max-width content; check 768 and 1280 px layouts.
+  - [ ] 9.2 Polish: reduced motion, focus-visible rings, aria labels/live regions, keyboard operation of tab bar/sheets/segmented control, skeletons, empty states, toasts.
+  - [ ] 9.3 Run full static verification: `bun test`, `bun run typecheck`, syntax check every `public/js/**/*.js`, `bun run build` assets present.
+  - [ ] 9.4 Browser verification (Interceptor, real Chrome, device emulation) against local stub TMDB + stub qBittorrent servers — **mobile first**: 390×844 primary, 360×800, 430×932. Screenshot every screen; zero console errors; measure every interactive target ≥ 44×44 px; inputs ≥ 16 px; bottom-sheet drag/dismiss; tab bar safe area; poster→detail transition; download states; pause/resume; settings save. Then 768 and 1280 px; offline reload; reduced-motion; View Transitions fallback.
+  - [ ] 9.5 Production-style run on `PORT=8790`: `/`, `/api/health`, SPA fallback, and API routes respond as expected.
+  - [ ] 9.6 Mark `[x]` after all checks pass.
+
+---
+
+## Task 10 — Final docs + deploy notes
+
+- [ ] **10. Sync README / AGENTS / docs with the shipped app**
+  - _Requirements:_ R10.1; `PLAN.md` §8, §10 step 10
+  - [ ] 10.1 Update `README.md` with actual commands/behaviour, Homedroid deployment values (port 8790, build/start, pipeline, env vars, hooks), qBittorrent module prerequisites (admin password, Python + search plugins, `LocalHostAuth`), HTTPS/PWA install note, and screenshots if captured.
+  - [ ] 10.2 Update `AGENTS.md`, `docs/requirements.md`, `docs/design.md`, and `docs/PLAN.md` if any file names, scripts, or constraints changed during implementation.
+  - [ ] 10.3 Mark `[x]`.
