@@ -1,5 +1,7 @@
 import { statSync } from "node:fs";
 import path from "node:path";
+import { handleSettings } from "./routes/settings.ts";
+import type { FetchLike } from "./lib/http.ts";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8787;
@@ -11,6 +13,8 @@ export interface ServerConfig {
 
 export interface HandleOptions {
   publicDir: string;
+  env?: Record<string, string | undefined>;
+  fetchImpl?: FetchLike;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -149,6 +153,12 @@ export async function handleRequest(
         return jsonResponse({ ok: true });
       }
       return errorResponse(405, "method_not_allowed", "Method not allowed");
+    }
+    if (pathname === "/api/settings" || pathname === "/api/settings/test") {
+      return handleSettings(req, {
+        env: opts.env ?? process.env,
+        fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
+      });
     }
     return errorResponse(404, "not_found", "API route not found");
   }

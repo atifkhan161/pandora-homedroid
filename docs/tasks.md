@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Task 1 complete (scaffold); Task 2 not started.**
+> Status: **Tasks 1–2 complete; Task 3 not started.**
 
 ---
 
@@ -41,19 +41,19 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 2 — Settings & persistence (Homedroid-safe)
 
-- [ ] **2. Settings store, API, connection tests**
+- [x] **2. Settings store, API, connection tests**
   - _Requirements:_ R2.1–R2.6; `PLAN.md` §4, §5.1
   - _Properties:_ CP5, CP6, CP7, CP8, CP16 (URL input)
-  - [ ] 2.1 **Property tests first** in `tests/property/settings.test.ts`:
+  - [x] 2.1 **Property tests first** in `tests/property/settings.test.ts`:
     - **CP5 — secret masking (R2.3, invariant):** for any settings values, the serialized masked view never contains any raw secret value, only hints and sources.
     - **CP6 — resolution precedence (R2.2, invariant):** for any saved/env combination, resolution is `saved → env → none` and the reported source matches the value used.
     - **CP7 — save semantics (R2.4, invariant + idempotence):** empty secret keeps the existing secret; explicit clear removes it; saving the same data twice yields an identical file.
     - **CP8 — storage location & permissions (R2.1, invariant):** settings path resolves outside the repo checkout (`$PANDORA_DATA_DIR` or `~/.config/pandora-homedroid/settings.json`); saved file mode is `0600`.
-  - [ ] 2.2 Confirm the new tests fail for the right reason before implementing (red).
-  - [ ] 2.3 `server/lib/settings.ts`: path resolution, load/save (atomic write, `0600`), env fallback (`TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`), masked view, defaults (`QBT_URL` → `http://127.0.0.1:8081` on Homedroid), credential validation.
-  - [ ] 2.4 Routes: `GET /api/settings`, `PUT /api/settings` (empty secret keeps, explicit clear flags, `http(s)` URL validation), `POST /api/settings/test` (live TMDB/qBittorrent checks + diagnostics).
-  - [ ] 2.5 Route-handler tests with injected fake `fetch` (no live credentials).
-  - [ ] 2.6 Mark `[x]` after `bun test` passes.
+  - [x] 2.2 Confirm the new tests fail for the right reason before implementing (red).
+  - [x] 2.3 `server/lib/settings.ts`: path resolution, load/save (atomic write, `0600`), env fallback (`TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`), masked view, defaults (`QBT_URL` → `http://127.0.0.1:8081` on Homedroid), credential validation.
+  - [x] 2.4 Routes: `GET /api/settings`, `PUT /api/settings` (empty secret keeps, explicit clear flags, `http(s)` URL validation), `POST /api/settings/test` (live TMDB/qBittorrent checks + diagnostics).
+  - [x] 2.5 Route-handler tests with injected fake `fetch` (no live credentials).
+  - [x] 2.6 Mark `[x]` after `bun test` passes.
 
 ---
 
