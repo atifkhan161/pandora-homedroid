@@ -79,3 +79,9 @@ Source of scope and verified API facts: [`PLAN.md`](./PLAN.md) and [`RESEARCH.md
 ## R10 — Documentation
 
 - **R10.1** THE SYSTEM SHALL keep `README.md`, `AGENTS.md`, `docs/PLAN.md`, and `docs/tasks.md` in sync with the shipped commands, files, and deployment settings.
+
+## R11 — Plugin-scoped torrent search
+
+- **R11.1** WHEN the torrent search sheet opens, THE SYSTEM SHALL load the enabled search plugins (`GET /api/qbt/plugins`) and show a single-select pill row — "All plugins" plus one pill per **enabled** plugin, labeled with the plugin's full name falling back to its short name — with **YTS selected by default when an enabled `yts` plugin is installed**, else "All plugins".
+- **R11.2** WHEN a plugin pill is selected, THE SYSTEM SHALL re-run the search scoped to that single plugin (qBittorrent `search/start` `plugins=<name>`) through the existing generation/abort lifecycle, preserving the searching, empty, partial, error and sent states; WHEN "All plugins" is selected, THE SYSTEM SHALL search all enabled plugins as today.
+- **R11.3** WHEN `POST /api/qbt/search` includes a `plugin` field, THE SYSTEM SHALL validate it against the live enabled-plugin list and reject unknown or disabled names with a validation error before starting any job; WHEN `plugin` is absent, THE SYSTEM SHALL send `plugins=enabled` (unchanged); the poll → stop → delete lifecycle SHALL hold in both cases.

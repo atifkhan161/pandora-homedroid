@@ -34,7 +34,7 @@ Browser (PWA, vanilla JS ES modules, Basecoat CSS/JS)
 | `server/lib/settings.ts` | Load/save settings, env fallback, masking, path resolution | `settingsPath(env)`, `loadSettings()`, `saveSettings(patch)`, `maskedView()`, `resolveField()` |
 | `server/lib/tmdb.ts` | Allowlisted TMDB client, auth, normalization, TTL cache | `tmdbAuth(credential)`, `listPath(type, filter, params)`, `normalizeCard(raw, type)`, `TmdbClient` |
 | `server/lib/match.ts` | Pure title filter/rank | `normalizeName(s)`, `tokenize(s)`, `filterAndRank(results, {title, year, season})` |
-| `server/lib/qbt.ts` | qBittorrent client: auth, search lifecycle, download, torrents, plugins | `QbtClient`, `guardBaseUrl(url)`, `resolvePluginName(result, plugins)` |
+| `server/lib/qbt.ts` | qBittorrent client: auth, search lifecycle, download, torrents, plugins | `QbtClient`, `guardBaseUrl(url)`, `resolvePluginName(result, plugins)`; `QbtClient.search(pattern, {plugin?})` validates `plugin` against the fetched enabled list (R11.3); `QbtPlugin` carries `fullName` for pill labels |
 | `server/lib/cache.ts` | In-memory TTL cache | `TtlCache` |
 | `server/lib/errors.ts` | Typed errors → JSON error responses | `AppError`, `toErrorResponse(err)` |
 | `server/routes/*.ts` | Route handlers per domain | `handleTmdb`, `handleQbt`, `handleSettings` |
@@ -50,7 +50,7 @@ Browser (PWA, vanilla JS ES modules, Basecoat CSS/JS)
 | `/api/tmdb/search` | GET | `?type=movie\|tv&query=&page=` |
 | `/api/tmdb/movie/:id`, `/api/tmdb/tv/:id` | GET | Details + credits + external ids + videos |
 | `/api/tmdb/genres/:type` | GET | Genre list |
-| `/api/qbt/search` | POST | `{query, matchTitle, year?, season?}` → filtered/ranked results |
+| `/api/qbt/search` | POST | `{query, matchTitle, year?, season?, plugin?}` → filtered/ranked results; `plugin` must match an enabled plugin, absent means all enabled plugins (R11.3) |
 | `/api/qbt/download` | POST | `{fileUrl, pluginName?}` → add to qBittorrent |
 | `/api/qbt/torrents` | GET | Normalized torrent list + transfer info |
 | `/api/qbt/torrents/:hash/:action` | POST | `pause` / `resume` |
@@ -129,3 +129,5 @@ Each property is a universal statement checked by a property test in `tests/prop
 | CP22 | For any settings form input, the payload builder omits empty secrets, includes clear flags, and validates URLs | Invariant | R8.2 | `pages.test.ts` |
 | CP23 | For any form state, a Test button saves first exactly when the built payload is valid and non-empty, and never saves or tests when validation fails | Invariant | R8.3 | `pages.test.ts` |
 | CP24 | For any tab key, the visible sections are a non-empty subset of the page sections, unknown keys fall back to the Torrents tab, and the two tabs partition all sections | Invariant | R8.1 | `pages.test.ts` |
+| CP25 | For any plugin selection, the search client sends `plugins=<name>` only when the name is in the live enabled list (else a validation error and no job started), sends `plugins=enabled` when no plugin is given, and always stops and deletes the job | Invariant | R11.3 | `qbt.test.ts` |
+| CP26 | For any plugin list, the pill builder emits "all" plus every enabled plugin (sorted by label) with exactly one selection, selects `yts` only when present and enabled, and never selects a missing or disabled plugin | Invariant | R11.1, R11.2 | `pages.test.ts` |
