@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–7 complete; Task 8 not started.**
+> Status: **Tasks 1–8 complete; Task 9 not started.**
 
 ---
 
@@ -142,16 +142,16 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 8 — Torrents page + Settings page
 
-- [ ] **8. qBittorrent activity page and settings panel**
+- [x] **8. qBittorrent activity page and settings panel**
   - _Requirements:_ R8.1–R8.2; `PLAN.md` §4, §7.3 items 6–7
   - _Properties:_ CP21, CP22
-  - [ ] 8.1 **Property tests first** in `tests/property/pages.test.ts`:
+  - [x] 8.1 **Property tests first** in `tests/property/pages.test.ts`:
     - **CP21 (R8.1, invariant):** torrent state filter mapping (All/Downloading/Seeding/Completed/Stopped) partitions states correctly; formatting helpers for size/progress/ETA/speed are deterministic.
     - **CP22 (R8.2, invariant):** settings form payload builder omits empty secrets (keep existing), includes explicit clear flags, and validates qBittorrent URLs.
-  - [ ] 8.2 Confirm red before implementing.
-  - [ ] 8.3 `public/js/pages/torrents.js`: large title, 2 speed stat cards, segmented state filter, torrent cards with progress/state/size/seeds/speed/ETA + 44 px pause/resume, refresh button + 3 s polling while visible, plugin diagnostics card (version, plugin count, Python hint) + install-plugin-by-URL helper.
-  - [ ] 8.4 `public/js/pages/settings.js`: grouped inset cards (TMDB credential, qBittorrent URL + API key + collapsible username/password), Test buttons with inline diagnostics, Save/Clear, source badges (`saved`/`env`/`none`), theme override, toasts; never renders stored secrets.
-  - [ ] 8.5 Mark `[x]` after `bun test` passes.
+  - [x] 8.2 Confirm red before implementing.
+  - [x] 8.3 `public/js/pages/torrents.js`: large title, 2 speed stat cards, segmented state filter, torrent cards with progress/state/size/seeds/speed/ETA + 44 px pause/resume, refresh button + 3 s polling while visible, plugin diagnostics card (version, plugin count, Python hint) + install-plugin-by-URL helper.
+  - [x] 8.4 `public/js/pages/settings.js`: grouped inset cards (TMDB credential, qBittorrent URL + API key + collapsible username/password), Test buttons with inline diagnostics, Save/Clear, source badges (`saved`/`env`/`none`), theme override, toasts; never renders stored secrets.
+  - [x] 8.5 Mark `[x]` after `bun test` passes.
 
 ---
 

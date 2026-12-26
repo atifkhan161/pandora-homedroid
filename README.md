@@ -2,7 +2,7 @@
 
 A basic installable PWA that browses **movies and TV shows** from TMDB, searches torrents through **qBittorrent's search engine**, and sends results to qBittorrent for download. Built **mobile-screen-first with a native-app feel** using **vanilla JavaScript + Basecoat** (the shadcn/ui look for plain HTML) and deployed with **Homedroid's deployment engine** on an Android phone.
 
-> **Status:** Tasks 1–7 complete (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet); Task 8 not started. The plan, research, testable contract and task queue are all in [`docs/`](./docs): [`PLAN.md`](./docs/PLAN.md), [`RESEARCH.md`](./docs/RESEARCH.md), [`requirements.md`](./docs/requirements.md), [`design.md`](./docs/design.md), and [`tasks.md`](./docs/tasks.md).
+> **Status:** Tasks 1–8 complete (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages); Task 9 not started. The plan, research, testable contract and task queue are all in [`docs/`](./docs): [`PLAN.md`](./docs/PLAN.md), [`RESEARCH.md`](./docs/RESEARCH.md), [`requirements.md`](./docs/requirements.md), [`design.md`](./docs/design.md), and [`tasks.md`](./docs/tasks.md).
 
 ## Features (planned)
 

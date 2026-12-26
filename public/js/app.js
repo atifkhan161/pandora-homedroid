@@ -7,6 +7,8 @@ import { createTvPage } from "./pages/tv.js";
 import { createSearchPage } from "./pages/search.js";
 import { createMovieDetailPage } from "./pages/movie-detail.js";
 import { createTvDetailPage } from "./pages/tv-detail.js";
+import { createTorrentsPage } from "./pages/torrents.js";
+import { createSettingsPage } from "./pages/settings.js";
 
 const TITLE_BY_PAGE = {
   movies: "Movies",
@@ -18,16 +20,6 @@ const TITLE_BY_PAGE = {
   settings: "Settings",
   "not-found": "Not Found",
 };
-
-function createPlaceholderPage({ iconName = "film", heading, description, link, title }) {
-  return () => {
-    const section = document.createElement("section");
-    section.className = "page";
-    const state = createEmptyState({ iconName, heading, description, link });
-    section.append(state);
-    return { element: section, title };
-  };
-}
 
 function notFoundPage() {
   return () => {
@@ -52,20 +44,8 @@ function buildPages() {
     search: (context) => createSearchPage(context),
     "movie-detail": (context) => createMovieDetailPage(context),
     "tv-detail": (context) => createTvDetailPage(context),
-    torrents: createPlaceholderPage({
-      iconName: "download",
-      heading: "Torrents",
-      description:
-        "Live qBittorrent transfers, speed cards, and plugin diagnostics arrive in the torrents task.",
-      title: "Torrents",
-    }),
-    settings: createPlaceholderPage({
-      iconName: "settings",
-      heading: "Settings",
-      description:
-        "TMDB and qBittorrent credentials, connection tests, and theme controls arrive in the settings task.",
-      title: "Settings",
-    }),
+    torrents: (context) => createTorrentsPage(context),
+    settings: (context) => createSettingsPage(context),
   };
 }
 
