@@ -127,8 +127,18 @@ async function handleSearch(req: Request, ctx: QbtRouteContext): Promise<Respons
   const year = parseOptionalInt(body.year, "year", 1870, 2100);
   const season = parseOptionalInt(body.season, "season", 0, 1000);
 
+  // R11.3: optional single-plugin scoping; empty means "all enabled plugins".
+  let plugin: string | undefined;
+  if (body.plugin !== undefined && body.plugin !== null) {
+    if (typeof body.plugin !== "string") {
+      throw new ValidationError("plugin must be a string");
+    }
+    const trimmed = body.plugin.trim();
+    if (trimmed !== "") plugin = trimmed;
+  }
+
   const client = makeClient(ctx);
-  const outcome = await client.search(query);
+  const outcome = await client.search(query, { plugin });
   const mapped = outcome.results.map((row) => ({
     ...row,
     pluginName: resolvePluginName(row, outcome.plugins),

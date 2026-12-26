@@ -171,3 +171,45 @@ export function searchOutcomeState({ results = [], partial = false } = {}) {
   if (list.length === 0) return "empty";
   return partial ? "partial" : "results";
 }
+
+/**
+ * Build the plugin pill model for the torrent search sheet (R11.1, R11.2):
+ * "All plugins" plus one pill per enabled search plugin, labelled with the
+ * plugin's full name falling back to its short name, sorted by label.
+ * Exactly one pill is selected: an explicit `selectedKey` wins when it
+ * matches a pill; otherwise YTS is the default when an enabled `yts` plugin
+ * exists, else "All plugins". A plugin literally named "all" is skipped so
+ * its key cannot collide with the All pill. Pure — property-tested by
+ * pages.test.ts (CP26).
+ */
+export function buildPluginPills(plugins, selectedKey) {
+  const list = Array.isArray(plugins) ? plugins : [];
+  const seen = new Set(["all"]);
+  const pluginPills = [];
+  for (const plugin of list) {
+    if (!plugin || typeof plugin !== "object") continue;
+    if (plugin.enabled !== true) continue;
+    const name = typeof plugin.name === "string" ? plugin.name.trim() : "";
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const fullName =
+      typeof plugin.fullName === "string" ? plugin.fullName.trim() : "";
+    pluginPills.push({ key: name, label: fullName || name });
+  }
+  pluginPills.sort((a, b) => a.label.localeCompare(b.label));
+
+  const pills = [{ key: "all", label: "All plugins" }, ...pluginPills];
+
+  let selected = null;
+  if (typeof selectedKey === "string") {
+    const trimmed = selectedKey.trim();
+    if (pills.some((pill) => pill.key === trimmed)) selected = trimmed;
+  }
+  if (selected === null) selected = seen.has("yts") ? "yts" : "all";
+
+  return pills.map((pill) => ({
+    key: pill.key,
+    label: pill.label,
+    selected: pill.key === selected,
+  }));
+}

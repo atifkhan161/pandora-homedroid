@@ -75,7 +75,7 @@ Note: `public/sw.js` precaches every JS module; `tests/property/pwa.test.ts` fai
 
 ### qBittorrent WebUI API v2
 - Auth: API key `Authorization: Bearer qbt_…` (server ≥ 5.2) **or** cookie login `POST /api/v2/auth/login` (`SID` / `QBT_SID_<port>` cookie, `Referer`/`Origin` required, re-login once on 403). On Homedroid, username/password (`admin` + module-card password) is the reliable path; `WebUI\LocalHostAuth=true` means auth is always required.
-- Search lifecycle: `POST /api/v2/search/start` (`pattern`, `plugins=enabled`, `category=all`; 409 when 5 jobs are running) → poll `/search/status?id=` every 500 ms up to 15 s → `/search/results?id=` → **always** `stop` + `delete` in `finally`.
+- Search lifecycle: `POST /api/v2/search/start` (`pattern`, `plugins=<single plugin name>` when the client scopes the search via `/api/qbt/search`'s `plugin` field, else `plugins=enabled`; `category=all`; 409 when 5 jobs are running) → poll `/search/status?id=` every 500 ms up to 15 s → `/search/results?id=` → **always** `stop` + `delete` in `finally`.
 - Download: `POST /api/v2/search/downloadTorrent` (`torrentUrl`, `pluginName`; POST-only on ≥ 5.3), fallback `POST /api/v2/torrents/add` (`urls=`).
 - Backend title filter/rank (`server/lib/match.ts`): normalize case/diacritics/punctuation, drop stop-words, token/prefix match, year/season boost, rank by seeders; cap 50 rows.
 - Torrent list: `/api/v2/torrents/info`, `/transfer/info`, `/torrents/stop|start`; diagnostics `/app/version`, `/search/plugins`, plugin install helper `/search/installPlugin`.

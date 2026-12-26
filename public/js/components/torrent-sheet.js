@@ -1,10 +1,16 @@
 // Torrent search bottom sheet: prefilled editable query, TV season selector,
 // auto-search, download rows with busy/sent states, and every qBittorrent state.
 import { api } from "../api.js";
-import { buildTorrentQuery, mapQbtError, searchOutcomeState } from "../detail.js";
+import {
+  buildPluginPills,
+  buildTorrentQuery,
+  mapQbtError,
+  searchOutcomeState,
+} from "../detail.js";
 import { formatBytes } from "../format.js";
 import { iconElement } from "../icons.js";
 import { createBottomSheet } from "./bottom-sheet.js";
+import { createChipScroller } from "./chip-scroller.js";
 import { createEmptyState } from "./empty-state.js";
 import { haptic } from "./haptics.js";
 import { createListSkeleton } from "./skeleton.js";
@@ -96,6 +102,11 @@ export function createTorrentSheet({
   let destroyed = false;
   let generation = 0;
   let searchController = null;
+  // R11: single-select plugin pills; null/undefined selection uses the
+  // buildPluginPills default (YTS when installed, else All plugins).
+  let pluginPills = [];
+  let selectedPlugin = null;
+  let pluginPillsLoaded = false;
 
   const sheet = createBottomSheet({
     title: `Torrents — ${currentTitle || "Search"}`,
@@ -160,6 +171,12 @@ export function createTorrentSheet({
       runSearch(input.value);
     });
   }
+
+  // ---- Plugin pills (R11): scope the search to one qBittorrent plugin ------
+  const pluginsRow = document.createElement("div");
+  pluginsRow.className = "torrent-plugins";
+  pluginsRow.hidden = true;
+  form.append(pluginsRow);
 
   const resultsHost = document.createElement("div");
   resultsHost.className = "torrent-results";
@@ -382,6 +399,51 @@ export function createTorrentSheet({
   }
 
   // ---- Search lifecycle ---------------------------------------------------
+  function renderPills() {
+    const pills = pluginPills;
+    if (!Array.isArray(pills) || pills.length <= 1) {
+      pluginsRow.hidden = true;
+      pluginsRow.replaceChildren();
+      return;
+    }
+    pluginsRow.hidden = false;
+    const scroller = createChipScroller({
+      items: pills.map((pill) => ({ value: pill.key, label: pill.label })),
+      value: selectedPlugin,
+      label: "Search plugin",
+      className: "torrent-plugins__scroller",
+      onChange(next) {
+        if (destroyed || next === selectedPlugin) return;
+        selectedPlugin = next;
+        haptic(6);
+        void runSearch(input.value);
+      },
+    });
+    pluginsRow.replaceChildren(scroller.element);
+  }
+
+  async function loadPluginPills() {
+    if (destroyed) return;
+    try {
+      const data = await api.qbtPlugins({ signal: signal ?? undefined });
+      if (destroyed) return;
+      pluginPills = buildPluginPills(
+        Array.isArray(data?.plugins) ? data.plugins : [],
+        selectedPlugin ?? undefined,
+      );
+      const selected = pluginPills.find((pill) => pill.selected);
+      selectedPlugin = selected ? selected.key : "all";
+      pluginPillsLoaded = true;
+    } catch (err) {
+      if (destroyed) return;
+      if (err?.name === "AbortError" || err?.name === "TimeoutError") return;
+      pluginPills = [];
+      // Unconfigured/unreachable qBittorrent: the search itself surfaces
+      // those states, so the pill row just stays hidden.
+    }
+    renderPills();
+  }
+
   async function runSearch(rawQuery) {
     if (destroyed) return;
     const query = String(rawQuery ?? "").trim();
@@ -411,6 +473,9 @@ export function createTorrentSheet({
       query,
       matchTitle: currentTitle || query,
     };
+    if (typeof selectedPlugin === "string" && selectedPlugin !== "all") {
+      payload.plugin = selectedPlugin;
+    }
     if (kind === "movie") {
       const validYear = toValidYear(currentYear);
       if (validYear !== undefined) payload.year = validYear;
@@ -487,7 +552,15 @@ export function createTorrentSheet({
     renderSeasonSelect();
     input.value = prefill();
     sheet.open();
-    void runSearch(input.value);
+    if (pluginPillsLoaded) {
+      void runSearch(input.value);
+    } else {
+      // Pills first so the default (YTS when installed, else All plugins)
+      // scopes the very first search (R11.1).
+      void loadPluginPills().then(() => {
+        if (!destroyed) void runSearch(input.value);
+      });
+    }
   }
 
   function destroy() {

@@ -562,6 +562,165 @@ describe("CP13 — search lifecycle cleanup (R4.2)", () => {
   });
 });
 
+// ---------- CP25 — plugin-scoped search (R11.3) ----------
+
+describe("CP25 — plugin-scoped search (R11.3)", () => {
+  test("CP25/R11.3: a valid enabled plugin name is sent as the plugins param and the job still cleans up", async () => {
+    const clock = fakeClock();
+    const server = searchServer({ statuses: ["Running", "Stopped"] });
+    const client = new QbtClient({
+      baseUrl: "http://127.0.0.1:8081",
+      apiKey: "qbt_key",
+      fetchImpl: server.fetchImpl,
+      pollIntervalMs: 500,
+      searchTimeoutMs: 1500,
+      sleep: clock.sleep,
+      now: clock.now,
+    });
+    const outcome = await client.search("The Matrix", { plugin: "SiteOne" });
+    expect(outcome.results.length).toBe(1);
+    const start = server.calls.find(
+      (c) => c.url.pathname === "/api/v2/search/start",
+    );
+    expect(start).toBeDefined();
+    expect(formOf(start!).get("plugins")).toBe("SiteOne");
+    expect(formOf(start!).get("pattern")).toBe("The Matrix");
+    expect(formOf(start!).get("category")).toBe("all");
+    expect(
+      server.calls.filter((c) => c.url.pathname === "/api/v2/search/stop")
+        .length,
+    ).toBe(1);
+    expect(
+      server.calls.filter((c) => c.url.pathname === "/api/v2/search/delete")
+        .length,
+    ).toBe(1);
+  });
+
+  test("CP25/R11.3: absent, null, empty or whitespace plugin keeps plugins=enabled", async () => {
+    const server = searchServer({ statuses: ["Stopped"] });
+    const client = new QbtClient({
+      baseUrl: "http://127.0.0.1:8081",
+      apiKey: "qbt_key",
+      fetchImpl: server.fetchImpl,
+    });
+    for (const plugin of [undefined, null, "", "   "]) {
+      await client.search("Matrix", { plugin: plugin as string | undefined });
+    }
+    const starts = server.calls.filter(
+      (c) => c.url.pathname === "/api/v2/search/start",
+    );
+    expect(starts.length).toBe(4);
+    for (const call of starts) {
+      expect(formOf(call).get("plugins")).toBe("enabled");
+    }
+  });
+
+  test("CP25/R11.3: unknown or disabled plugin names are rejected with no job started", async () => {
+    const cases: Array<{ plugins: unknown[]; plugin: string }> = [
+      {
+        plugins: [
+          { name: "SiteOne", enabled: true, url: "https://site.example", categories: [1] },
+        ],
+        plugin: "yts",
+      },
+      {
+        plugins: [
+          { name: "Other", enabled: true, url: "https://other.example", categories: [1] },
+          { name: "SiteOne", enabled: false, url: "https://site.example", categories: [1] },
+        ],
+        plugin: "SiteOne",
+      },
+      {
+        plugins: [
+          { name: "SiteOne", enabled: true, url: "https://site.example", categories: [1] },
+          { name: "SiteTwo", enabled: false, url: "https://site2.example", categories: [1] },
+        ],
+        plugin: "SiteTwo",
+      },
+    ];
+    for (const { plugins, plugin } of cases) {
+      const server = searchServer({ plugins, statuses: ["Stopped"] });
+      const client = new QbtClient({
+        baseUrl: "http://127.0.0.1:8081",
+        apiKey: "qbt_key",
+        fetchImpl: server.fetchImpl,
+      });
+      let rejected = false;
+      try {
+        await client.search("Matrix", { plugin });
+      } catch (err) {
+        rejected = true;
+        const typed = err as { status?: number; message?: string };
+        expect(typed.status).toBe(400);
+        expect((typed.message ?? "").toLowerCase()).toContain("plugin");
+      }
+      expect(rejected).toBe(true);
+      expect(
+        server.calls.some((c) => c.url.pathname === "/api/v2/search/start"),
+      ).toBe(false);
+      expect(
+        server.calls.some((c) => c.url.pathname === "/api/v2/search/stop"),
+      ).toBe(false);
+    }
+  });
+
+  test("CP25/R11.3: property — the requested plugin is sent iff enabled, else rejected without a job", async () => {
+    const nameArb = fc.stringMatching(/^[A-Za-z][A-Za-z0-9]{0,9}$/);
+    const pluginsArb = fc.array(
+      fc.record({
+        name: nameArb,
+        enabled: fc.boolean(),
+        url: fc.constantFrom("https://a.example", "https://b.example"),
+        categories: fc.constant([1]),
+      }),
+      { maxLength: 6 },
+    );
+    const requestedArb = fc.stringMatching(/^[A-Za-z][A-Za-z0-9]{0,9}$/);
+    await fc.assert(
+      fc.asyncProperty(pluginsArb, requestedArb, async (plugins, requested) => {
+        const server = searchServer({ plugins, statuses: ["Stopped"] });
+        const client = new QbtClient({
+          baseUrl: "http://127.0.0.1:8081",
+          apiKey: "qbt_key",
+          fetchImpl: server.fetchImpl,
+        });
+        const isEnabled = plugins.some(
+          (p) => p.enabled === true && p.name === requested,
+        );
+        if (!isEnabled) {
+          let rejected = false;
+          try {
+            await client.search("Matrix", { plugin: requested });
+          } catch {
+            rejected = true;
+          }
+          expect(rejected).toBe(true);
+          expect(
+            server.calls.some((c) => c.url.pathname === "/api/v2/search/start"),
+          ).toBe(false);
+        } else {
+          const outcome = await client.search("Matrix", { plugin: requested });
+          expect(outcome.results.length).toBe(1);
+          const start = server.calls.find(
+            (c) => c.url.pathname === "/api/v2/search/start",
+          );
+          expect(formOf(start!).get("plugins")).toBe(requested);
+          expect(
+            server.calls.filter((c) => c.url.pathname === "/api/v2/search/stop")
+              .length,
+          ).toBe(1);
+          expect(
+            server.calls.filter(
+              (c) => c.url.pathname === "/api/v2/search/delete",
+            ).length,
+          ).toBe(1);
+        }
+      }),
+      { numRuns: 24 },
+    );
+  });
+});
+
 // ---------- CP15 — download flow (R4.4) ----------
 
 describe("CP15 — download flow (R4.4)", () => {
@@ -745,8 +904,8 @@ describe("CP16 — qBittorrent URL guard (R4.6)", () => {
 
 describe("resolvePluginName", () => {
   const plugins: QbtPlugin[] = [
-    { name: "SiteOne", enabled: true, url: "https://site.example/plugins/one", categoryCount: 1 },
-    { name: "MagnetCat", enabled: false, url: "http://magnet.example:8080", categoryCount: 2 },
+    { name: "SiteOne", enabled: true, url: "https://site.example/plugins/one", categoryCount: 1, fullName: "" },
+    { name: "MagnetCat", enabled: false, url: "http://magnet.example:8080", categoryCount: 2, fullName: "" },
   ];
 
   test("prefers engineName from the result, then matches siteUrl host to plugin url host", () => {
@@ -1210,8 +1369,9 @@ describe("qBittorrent routes with stubbed fetch", () => {
         enabled: true,
         url: "https://1337x.example",
         categoryCount: 2,
+        fullName: "",
       },
-      { name: "off", enabled: false, url: "", categoryCount: 0 },
+      { name: "off", enabled: false, url: "", categoryCount: 0, fullName: "" },
     ]);
     expect(listBody.enabled).toBe(1);
     expect(listBody.total).toBe(2);

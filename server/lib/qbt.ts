@@ -62,6 +62,7 @@ export interface QbtPlugin {
   enabled: boolean;
   url: string;
   categoryCount: number;
+  fullName: string;
 }
 
 export interface QbtSearchResultRow {
@@ -421,6 +422,7 @@ export class QbtClient {
         enabled: obj.enabled === true,
         url: typeof obj.url === "string" ? obj.url : "",
         categoryCount,
+        fullName: typeof obj.fullName === "string" ? obj.fullName : "",
       };
     });
   }
@@ -509,7 +511,10 @@ export class QbtClient {
     }
   }
 
-  async search(pattern: string): Promise<QbtSearchOutcome> {
+  async search(
+    pattern: string,
+    opts: { plugin?: string } = {},
+  ): Promise<QbtSearchOutcome> {
     if (typeof pattern !== "string" || pattern.trim() === "") {
       throw new ValidationError("Search pattern is required");
     }
@@ -526,11 +531,33 @@ export class QbtClient {
       );
     }
 
+    // R11.3: scope the search to one plugin when requested. qBittorrent's
+    // search/start accepts a single plugin name in its plugins parameter.
+    let pluginParam = "enabled";
+    const requestedRaw = opts?.plugin;
+    if (requestedRaw !== undefined && requestedRaw !== null) {
+      if (typeof requestedRaw !== "string") {
+        throw new ValidationError("plugin must be a string");
+      }
+      const requested = requestedRaw.trim();
+      if (requested !== "") {
+        const match = plugins.find(
+          (plugin) => plugin.enabled && plugin.name === requested,
+        );
+        if (!match) {
+          throw new ValidationError(
+            `plugin must be an enabled qBittorrent search plugin; "${requested}" is unknown or disabled.`,
+          );
+        }
+        pluginParam = requested;
+      }
+    }
+
     const startRes = await this.sendRequest(
       "/api/v2/search/start",
       {
         method: "POST",
-        form: { pattern: trimmed, plugins: "enabled", category: "all" },
+        form: { pattern: trimmed, plugins: pluginParam, category: "all" },
       },
       true,
     );

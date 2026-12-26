@@ -76,7 +76,14 @@ function normalizedState(state) {
 export function classifyTorrentState(state) {
   const s = normalizedState(state);
   if (!s) return "stopped";
-  if (s.startsWith("paused") || s === "error" || s === "missingfiles") {
+  // qBittorrent 4.x reports pausedDL/pausedUP; 5.x renamed them to
+  // stoppedDL/stoppedUP (verified live on qBittorrent 5.3.1).
+  if (
+    s.startsWith("paused") ||
+    s.startsWith("stopped") ||
+    s === "error" ||
+    s === "missingfiles"
+  ) {
     return "stopped";
   }
   if (DOWNLOADING_STATES.has(s)) return "downloading";
@@ -143,6 +150,10 @@ const STATE_LABELS = {
   forcedup: "Seeding",
   pauseddl: "Paused",
   pausedup: "Paused",
+  // qBittorrent 5.x renamed the paused states to stoppedDL/stoppedUP
+  // (normalized to lowercase here); shown as Paused like the 4.x names.
+  stoppeddl: "Paused",
+  stoppedup: "Paused",
   error: "Error",
   missingfiles: "Missing files",
   completed: "Completed",
@@ -158,7 +169,8 @@ export function torrentStateLabel(state) {
 /** Next qBittorrent action for a torrent state. */
 export function torrentActionForState(state) {
   const s = normalizedState(state);
-  return s.startsWith("paused") ? "resume" : "pause";
+  // 4.x paused* and 5.x stopped* states are resumable.
+  return s.startsWith("paused") || s.startsWith("stopped") ? "resume" : "pause";
 }
 
 // ---- Page implementation ---------------------------------------------------

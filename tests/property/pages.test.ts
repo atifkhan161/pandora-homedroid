@@ -22,6 +22,10 @@ import {
   sourceLabel,
 // @ts-expect-error - plain JS frontend module (no type declarations)
 } from "../../public/js/pages/settings.js";
+import {
+  buildPluginPills,
+// @ts-expect-error - plain JS frontend module (no type declarations)
+} from "../../public/js/detail.js";
 
 describe("CP21 — torrent state filters (R8.1)", () => {
   test("CP21/R8.1: filters cover All, Downloading, Seeding, Completed and Stopped", () => {
@@ -68,6 +72,23 @@ describe("CP21 — torrent state filters (R8.1)", () => {
     expect(classifyTorrentState("something-unknown")).toBe("stopped");
     expect(classifyTorrentState(null)).toBe("stopped");
     expect(classifyTorrentState(undefined)).toBe("stopped");
+  });
+
+  test("CP21/R8.1: qBittorrent 5.x stopped states classify, label and act like paused (verified live on qBittorrent 5.3.1: stoppedDL)", () => {
+    for (const state of ["stoppedDL", "stoppedUP", "stoppeddl", "stoppedup", " StoppedDL "]) {
+      expect(classifyTorrentState(state)).toBe("stopped");
+      expect(torrentStateLabel(state)).toBe("Paused");
+      expect(torrentActionForState(state)).toBe("resume");
+    }
+    // 4.x paused names keep their behavior.
+    expect(torrentStateLabel("pausedDL")).toBe("Paused");
+    expect(torrentStateLabel("pausedUP")).toBe("Paused");
+    expect(torrentActionForState("pausedDL")).toBe("resume");
+    expect(torrentActionForState("pausedUP")).toBe("resume");
+    // Active states still pause.
+    expect(torrentActionForState("downloading")).toBe("pause");
+    expect(torrentActionForState("stalledUP")).toBe("pause");
+    expect(torrentActionForState("stoppedDL")).not.toBe("pause");
   });
 
   test("CP21/R8.1: filters partition any torrent list disjointly", () => {
@@ -257,6 +278,114 @@ describe("CP24 — Torrents page tabs (R8.1)", () => {
           expect([...torrentSections, ...pluginSections].sort()).toEqual(
             [...sectionKeys].sort(),
           );
+        },
+      ),
+    );
+  });
+});
+
+describe("CP26 — torrent sheet plugin pills (R11.1, R11.2)", () => {
+  test("CP26/R11.1: pills are All plugins plus enabled plugins, sorted by label with fullName", () => {
+    const pills = buildPluginPills([
+      { name: "zeta", enabled: true, url: "https://z.example", categoryCount: 1, fullName: "Zeta Search" },
+      { name: "alpha", enabled: true, url: "https://a.example", categoryCount: 0 },
+      { name: "disabled-one", enabled: false, url: "https://d.example", categoryCount: 0, fullName: "Disabled One" },
+    ]);
+    expect(pills.map((p: { key: string }) => p.key)).toEqual(["all", "alpha", "zeta"]);
+    expect(pills.map((p: { label: string }) => p.label)).toEqual([
+      "All plugins",
+      "alpha",
+      "Zeta Search",
+    ]);
+  });
+
+  test("CP26/R11.1: yts is selected by default only when present and enabled", () => {
+    const selectedKey = (pills: Array<{ key: string; selected: boolean }>) =>
+      pills.find((p: { selected: boolean }) => p.selected)?.key ?? null;
+    expect(
+      selectedKey(
+        buildPluginPills([{ name: "yts", enabled: true, url: "https://y", categoryCount: 0 }]),
+      ),
+    ).toBe("yts");
+    expect(
+      selectedKey(
+        buildPluginPills([{ name: "yts", enabled: false, url: "https://y", categoryCount: 0 }]),
+      ),
+    ).toBe("all");
+    expect(
+      selectedKey(
+        buildPluginPills([{ name: "eztv", enabled: true, url: "https://e", categoryCount: 0 }]),
+      ),
+    ).toBe("all");
+    expect(selectedKey(buildPluginPills([]))).toBe("all");
+    expect(selectedKey(buildPluginPills(undefined))).toBe("all");
+  });
+
+  test("CP26/R11.2: an explicit valid selection wins; unknown or vanished selections fall back", () => {
+    const plugins = [
+      { name: "yts", enabled: true, url: "https://y", categoryCount: 0 },
+      { name: "eztv", enabled: true, url: "https://e", categoryCount: 0 },
+    ];
+    const selectedKey = (pills: Array<{ key: string; selected: boolean }>) =>
+      pills.find((p: { selected: boolean }) => p.selected)?.key ?? null;
+    expect(selectedKey(buildPluginPills(plugins, "eztv"))).toBe("eztv");
+    expect(selectedKey(buildPluginPills(plugins, "nope"))).toBe("yts");
+    expect(
+      selectedKey(
+        buildPluginPills([{ name: "eztv", enabled: true, url: "https://e", categoryCount: 0 }], "yts"),
+      ),
+    ).toBe("all");
+  });
+
+  test("CP26/R11.1: property — exactly one selection, enabled-only plugin pills, distinct keys", () => {
+    const pluginArb = fc.record({
+      name: fc.stringMatching(/^[a-z][a-z0-9]{0,9}$/),
+      enabled: fc.boolean(),
+      url: fc.constantFrom("https://x.example", "https://y.example"),
+      categoryCount: fc.nat(3),
+      fullName: fc.option(fc.string({ maxLength: 12 }), { nil: undefined }),
+    });
+    const selectedArb = fc.option(fc.stringMatching(/^[a-z][a-z0-9]{0,9}$/), {
+      nil: undefined,
+    });
+    fc.assert(
+      fc.property(
+        fc.array(pluginArb, { maxLength: 8 }),
+        selectedArb,
+        (plugins, selected) => {
+          const pills = buildPluginPills(plugins, selected);
+          // All plugins is always first.
+          expect(pills[0].key).toBe("all");
+          expect(pills[0].label).toBe("All plugins");
+          // Keys are distinct.
+          expect(new Set(pills.map((p: { key: string }) => p.key)).size).toBe(
+            pills.length,
+          );
+          const enabled = plugins.filter(
+            (p: { enabled: boolean }) => p.enabled === true,
+          );
+          // Every plugin pill is enabled and never a disabled one.
+          for (const pill of pills.slice(1)) {
+            expect(
+              enabled.some((p: { name: string }) => p.name === pill.key),
+            ).toBe(true);
+          }
+          // Exactly one selection.
+          expect(
+            pills.filter((p: { selected: boolean }) => p.selected).length,
+          ).toBe(1);
+          const chosen = pills.find((p: { selected: boolean }) => p.selected).key;
+          const hasYts = enabled.some(
+            (p: { name: string }) => p.name === "yts",
+          );
+          if (
+            selected !== undefined &&
+            pills.some((p: { key: string }) => p.key === selected)
+          ) {
+            expect(chosen).toBe(selected);
+          } else {
+            expect(chosen).toBe(hasYts ? "yts" : "all");
+          }
         },
       ),
     );

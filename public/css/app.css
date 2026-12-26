@@ -1608,6 +1608,14 @@ textarea:focus-visible,
   padding: 0 16px;
 }
 
+.torrent-plugins {
+  margin: -2px -16px -6px;
+}
+
+.torrent-plugins__scroller {
+  padding: 0 16px;
+}
+
 .torrent-season-row {
   display: flex;
   align-items: center;
