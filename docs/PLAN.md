@@ -273,6 +273,8 @@ Basecoat supplies the **shadcn/ui look, tokens, and accessible primitives** (`bu
 
 ## 8. Homedroid deployment setup
 
+The deploy playbook lives in **`docs/deploy.md`** (one-time setup, deploy steps, the mandatory service-worker version bump on every deploy, first-run on the phone, post-deploy verification, phone SSH access). Summary:
+
 1. **Push the repo to GitHub** (public, or private with a deploy token in Homedroid's Git access section).
 2. Homedroid dashboard → **Deployments → New deployment → From Git**:
    - **Name:** `pandora` (deployment id `pandora`, lives in `/srv/pandora`)

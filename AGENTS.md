@@ -60,6 +60,13 @@ Note: `public/sw.js` precaches every JS module; `tests/property/pwa.test.ts` fai
 | `bun test` | Property + unit/regression tests in `tests/property/` (stubbed fetch, no live credentials) |
 | `bun run typecheck` | `bunx tsc --noEmit` for `server/`, `scripts/`, and `tests/` |
 
+## Deploying (see `docs/deploy.md`)
+
+- Deployment is **Git-push driven** to the Homedroid phone (`http://<phone-ip>:8790`, deployment `pandora` in `/srv/pandora`); Homedroid polls the branch every 5 minutes and redeploy runs `git reset --hard` + `git clean -fdx` inside `/srv/pandora`.
+- **On every deploy: bump `VERSION` in `public/sw.js`** (`pandora-v<N>`) in the same commit, or installed clients keep serving stale precached modules. `tests/property/pwa.test.ts` enforces `APP_SHELL` coverage; the version bump is manual.
+- Pre-deploy: `bun test && bun run typecheck && bun run build`; the committed `.homedroid/pipeline.json` runs `bun test` before each new version starts on the phone.
+- Never store secrets inside the checkout: settings persist at `~/.config/pandora-homedroid/settings.json` (outside `/srv/pandora`); deployment env vars are the phone-side secrets channel (`.env` in the repo is dev-only and wiped by `git clean -fdx`).
+
 - **bun / bunx always** — never npm/npx.
 - **TypeScript** for backend and scripts; plain JS only in `public/js/`.
 - **Never use Python** for new code (existing third-party tools excepted).

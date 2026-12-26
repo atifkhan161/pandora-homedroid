@@ -90,7 +90,7 @@ Backend API (all same-origin under `/api/*`; the browser never calls TMDB/qBitto
 
 ## Deploying to Homedroid
 
-Pandora is designed for [Homedroid](https://github.com/sudiptacmd/homedroid) (`sudiptacmd/homedroid`), which runs an Alpine home server on an Android phone. See `docs/PLAN.md` §8 for full details.
+Pandora is designed for [Homedroid](https://github.com/sudiptacmd/homedroid) (`sudiptacmd/homedroid`), which runs an Alpine home server on an Android phone. See `docs/deploy.md` (the deploy playbook) and `docs/PLAN.md` §8 for full details.
 
 1. **Push this repo to GitHub** (public, or private with a deploy token configured in Homedroid).
 2. In the Homedroid dashboard, open **Deployments → New deployment → From Git**:
