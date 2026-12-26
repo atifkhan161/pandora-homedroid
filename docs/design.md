@@ -71,7 +71,7 @@ Error shape: `{ "error": { "code": string, "message": string } }` with appropria
 | `public/js/format.js` | Bytes, runtime, dates, image URLs, prefill builder |
 | `public/js/components/*` | `tab-bar`, `app-header`, `bottom-sheet`, `segmented`, `chip-scroller`, `poster-card`, `poster-grid`, `transitions`, `haptics`, `toast`, `skeleton`, `empty-state`, `app-shell`, `torrent-sheet` |
 | `public/js/pages/*` | `browse`, `movies`, `tv`, `search`, `detail-page`, `movie-detail`, `tv-detail`, `torrents`, `settings` |
-| `public/js/pages/torrents.js` / `settings.js` | Pure helpers exported for tests: `TORRENT_FILTERS`, `classifyTorrentState`, `filterTorrents`, speed/progress/ETA formatters; `SETTINGS_FIELDS`, `validateQbtUrl`, `buildSettingsPayload`, `planTestSequence`, `sourceLabel` |
+| `public/js/pages/torrents.js` / `settings.js` | Pure helpers exported for tests: `TORRENT_FILTERS`, `TORRENT_TABS`, `TORRENT_PAGE_SECTIONS`, `sectionsForTab`, `classifyTorrentState`, `filterTorrents`, speed/progress/ETA formatters; `SETTINGS_FIELDS`, `validateQbtUrl`, `buildSettingsPayload`, `planTestSequence`, `sourceLabel` |
 | `public/sw.js` | Versioned precache (all app-shell modules), runtime caching policies, offline fallback |
 | `scripts/build.ts` | Vendor Basecoat assets |
 | `scripts/gen-icons.ts` | Generate PWA icons |
@@ -128,3 +128,4 @@ Each property is a universal statement checked by a property test in `tests/prop
 | CP21 | For any torrent state, the filter mapping partitions states correctly and formatting helpers are deterministic | Invariant | R8.1 | `pages.test.ts` |
 | CP22 | For any settings form input, the payload builder omits empty secrets, includes clear flags, and validates URLs | Invariant | R8.2 | `pages.test.ts` |
 | CP23 | For any form state, a Test button saves first exactly when the built payload is valid and non-empty, and never saves or tests when validation fails | Invariant | R8.3 | `pages.test.ts` |
+| CP24 | For any tab key, the visible sections are a non-empty subset of the page sections, unknown keys fall back to the Torrents tab, and the two tabs partition all sections | Invariant | R8.1 | `pages.test.ts` |

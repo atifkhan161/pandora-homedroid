@@ -12,7 +12,7 @@ A basic installable PWA that browses **movies and TV shows** from TMDB, searches
 - **Search** movies and TV shows via TMDB.
 - **Detail pages** with backdrop, poster, metadata, genres, cast, and TV season selector.
 - **Find Torrents** bottom sheet: prefilled with `Title Year` (movies) or `Title S01N` (TV), runs a qBittorrent search, filters results server-side by title, ranks by year/season match and seeders, and downloads with one tap.
-- **Torrents page**: live torrent list (polls every 3 s while visible), download/upload speeds, progress, state filter, pause/resume, plugin diagnostics and search-plugin install helper.
+- **Torrents page**: Torrents / Plugins tabs — live torrent list (polls every 3 s while visible), download/upload speeds, progress, state filter, pause/resume on the Torrents tab; plugin diagnostics and search-plugin install helper on the Plugins tab.
 - **Settings panel**: TMDB credential (v3 key or v4 token), qBittorrent URL + API key or username/password, connection tests with inline diagnostics, masked source badges (`Saved` / `Environment` / `Not set`), dark/light theme override; secrets stay on the server.
 - **Native-feeling mobile PWA**: bottom tab bar, large-title collapsing header, bottom sheets with drag/snap, safe-area aware, system fonts, 44 px touch targets, 16 px inputs, View Transitions with fallback, offline app shell, hand-written service worker.
 - **Tablet/desktop enhancement** (≥ 768 px): left rail replaces the bottom tab bar, 3/4/5-column poster grid at 768/1024/1280 px, 1120 px centered content (780 px Settings column); detail pages hide the rail and center full-width content.

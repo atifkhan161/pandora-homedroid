@@ -25,6 +25,12 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
   - [x] `public/sw.js` VERSION bumped to `pandora-v3` so installed clients refresh the precached `settings.js`.
   - [x] Added gitignored `.env` + committed `.env.example` for local secrets (Bun auto-loads it; Homedroid uses deployment env vars instead); README/PLAN/RESEARCH/AGENTS synced.
 
+- [x] **P2. Move the search-plugin section into a Plugins tab on the Torrents page**
+  - _Request:_ the plugin diagnostics + install-by-URL card moved from the bottom of the torrent list into a tab inside the Torrents page.
+  - _Requirements:_ R8.1; _Properties:_ CP24 (`pages.test.ts`)
+  - [x] `TORRENT_TABS` / `TORRENT_PAGE_SECTIONS` / `sectionsForTab` pure helpers + property tests; page-level Torrents/Plugins segmented tabs; sections toggle via `[hidden]`; Plugins tab refreshes plugin state on open.
+  - [x] `public/sw.js` VERSION bumped to `pandora-v4` so installed clients refresh the precached `torrents.js`.
+
 ---
 
 ## Task 1 — Scaffold: basic HTML page served by `bun start`, deploy-ready

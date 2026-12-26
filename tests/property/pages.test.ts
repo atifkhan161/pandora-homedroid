@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import {
   TORRENT_FILTERS,
+  TORRENT_TABS,
+  TORRENT_PAGE_SECTIONS,
   classifyTorrentState,
   filterTorrents,
   formatSpeed,
@@ -9,6 +11,7 @@ import {
   formatEta,
   torrentStateLabel,
   torrentActionForState,
+  sectionsForTab,
 // @ts-expect-error - plain JS frontend module (no type declarations)
 } from "../../public/js/pages/torrents.js";
 import {
@@ -206,6 +209,57 @@ describe("CP21 — deterministic torrent formatting helpers (R8.1)", () => {
     expect(formatEta(65)).toBe("1m 5s");
     expect(formatEta(3600)).toBe("1h 0m");
     expect(formatEta(3725)).toBe("1h 2m");
+  });
+});
+
+describe("CP24 — Torrents page tabs (R8.1)", () => {
+  test("CP24/R8.1: the page has exactly a Torrents tab and a Plugins tab", () => {
+    expect(TORRENT_TABS.map((t: { key: string }) => t.key)).toEqual([
+      "torrents",
+      "plugins",
+    ]);
+    for (const tab of TORRENT_TABS) {
+      expect(typeof tab.label).toBe("string");
+      expect((tab.label as string).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("CP24/R8.1: sections partition across tabs with unknown keys falling back", () => {
+    expect(sectionsForTab("torrents")).toEqual(["stats", "filter", "list"]);
+    expect(sectionsForTab("plugins")).toEqual(["plugins"]);
+    expect(sectionsForTab("nonsense")).toEqual(["stats", "filter", "list"]);
+    expect(sectionsForTab(undefined)).toEqual(["stats", "filter", "list"]);
+  });
+
+  test("CP24/R8.1: for any tab key, the sections are a non-empty partition of the page", () => {
+    const sectionKeys = TORRENT_PAGE_SECTIONS as string[];
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.constantFrom(...TORRENT_TABS.map((t: { key: string }) => t.key)),
+          fc.string({ maxLength: 12 }),
+          fc.constantFrom(null, undefined, 42, {}),
+        ),
+        (tabKey) => {
+          const sections = sectionsForTab(tabKey);
+          expect(Array.isArray(sections)).toBe(true);
+          expect(sections.length).toBeGreaterThan(0);
+          for (const s of sections) {
+            expect(sectionKeys).toContain(s);
+          }
+          // Every tab's sections are disjoint from the other tab's.
+          const torrentSections = sectionsForTab("torrents");
+          const pluginSections = sectionsForTab("plugins");
+          expect(
+            torrentSections.filter((s: string) => pluginSections.includes(s)),
+          ).toEqual([]);
+          // The two tabs together cover every page section exactly once.
+          expect([...torrentSections, ...pluginSections].sort()).toEqual(
+            [...sectionKeys].sort(),
+          );
+        },
+      ),
+    );
   });
 });
 

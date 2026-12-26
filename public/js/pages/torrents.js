@@ -20,6 +20,30 @@ export const TORRENT_FILTERS = Object.freeze([
   { key: "stopped", label: "Stopped" },
 ]);
 
+/** Page-level tabs: transfers live on Torrents, plugin tooling on Plugins. */
+export const TORRENT_TABS = Object.freeze([
+  { key: "torrents", label: "Torrents" },
+  { key: "plugins", label: "Plugins" },
+]);
+
+/** Every section the Torrents page can show, across all tabs. */
+export const TORRENT_PAGE_SECTIONS = Object.freeze([
+  "stats",
+  "filter",
+  "list",
+  "plugins",
+]);
+
+/**
+ * Sections visible for a tab of the Torrents page. Unknown keys fall back to
+ * the Torrents tab. Pure — property-tested by pages.test.ts (CP24).
+ */
+export function sectionsForTab(tabKey) {
+  const known = TORRENT_TABS.some((tab) => tab.key === tabKey);
+  const key = known ? tabKey : "torrents";
+  return key === "plugins" ? ["plugins"] : ["stats", "filter", "list"];
+}
+
 const DOWNLOADING_STATES = new Set([
   "downloading",
   "metadl",
@@ -308,7 +332,40 @@ export function createTorrentsPage({ signal } = {}) {
 
   pluginCard.append(pluginTitle, pluginSummary, pluginList, pluginHint, installForm);
 
-  section.append(head, stats, filterWrap, listHost, pluginCard);
+  // ---- Page tabs: Torrents / Plugins ----------------------------------------
+  let tabKey = "torrents";
+
+  const tabWrap = document.createElement("div");
+  tabWrap.className = "torrents-tabs";
+  const tabSegmented = createSegmented({
+    options: TORRENT_TABS.map((tab) => ({ value: tab.key, label: tab.label })),
+    value: tabKey,
+    label: "Torrents page sections",
+    className: "torrents-segmented torrents-tabs__segmented",
+    onChange(next) {
+      tabKey = next;
+      applyTab();
+      if (next === "plugins") void loadPlugins();
+    },
+  });
+  tabWrap.append(tabSegmented.element);
+
+  const sectionEls = {
+    stats,
+    filter: filterWrap,
+    list: listHost,
+    plugins: pluginCard,
+  };
+
+  function applyTab() {
+    const visible = new Set(sectionsForTab(tabKey));
+    for (const [name, el] of Object.entries(sectionEls)) {
+      el.hidden = !visible.has(name);
+    }
+  }
+  applyTab();
+
+  section.append(head, tabWrap, stats, filterWrap, listHost, pluginCard);
 
   // ---- Rendering ----------------------------------------------------------
 

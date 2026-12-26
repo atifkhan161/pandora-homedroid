@@ -67,7 +67,7 @@ Source of scope and verified API facts: [`PLAN.md`](./PLAN.md) and [`RESEARCH.md
 
 ## R8 — Torrents and Settings pages
 
-- **R8.1** WHEN the Torrents page is shown, THE SYSTEM SHALL display download/upload speed cards, a state filter (All/Downloading/Seeding/Completed/Stopped), torrent cards with progress/state/size/seeds/speed/ETA and pause/resume buttons, poll every 3 s while visible, and show plugin diagnostics plus an install-plugin-by-URL helper.
+- **R8.1** WHEN the Torrents page is shown, THE SYSTEM SHALL display page tabs (Torrents / Plugins); the Torrents tab SHALL show download/upload speed cards, a state filter (All/Downloading/Seeding/Completed/Stopped), torrent cards with progress/state/size/seeds/speed/ETA and pause/resume buttons, poll every 3 s while visible; the Plugins tab SHALL show plugin diagnostics plus an install-plugin-by-URL helper.
 - **R8.2** WHEN the Settings page is shown, THE SYSTEM SHALL provide grouped cards for TMDB credential, qBittorrent URL/API key/username+password, Test buttons with inline diagnostics, Save/Clear, source badges, masked hints only, theme override, and toasts.
 - **R8.3** WHEN a Test button is pressed with unsaved form changes, THE SYSTEM SHALL save those changes first (same validation and `PUT /api/settings` as Save, with the same field errors and toasts) and SHALL run the connection test only after the save succeeds; WHEN the save fails or the form is invalid, THE SYSTEM SHALL NOT run the test.
 
