@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–8 complete; Task 9 not started.**
+> Status: **Tasks 1–9 complete; Task 10 not started.**
 
 ---
 
@@ -157,14 +157,14 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 9 — Desktop enhancement, polish, full verification
 
-- [ ] **9. Tablet/desktop enhancement + verification pass**
+- [x] **9. Tablet/desktop enhancement + verification pass**
   - _Requirements:_ R9.1–R9.2; `PLAN.md` §7.1, §7.3 item 8, §11
-  - [ ] 9.1 Desktop/tablet CSS ≥ 768 px: 3–5 column poster grid, optional left rail replacing the bottom tab bar, centered max-width content; check 768 and 1280 px layouts.
-  - [ ] 9.2 Polish: reduced motion, focus-visible rings, aria labels/live regions, keyboard operation of tab bar/sheets/segmented control, skeletons, empty states, toasts.
-  - [ ] 9.3 Run full static verification: `bun test`, `bun run typecheck`, syntax check every `public/js/**/*.js`, `bun run build` assets present.
-  - [ ] 9.4 Browser verification (Interceptor, real Chrome, device emulation) against local stub TMDB + stub qBittorrent servers — **mobile first**: 390×844 primary, 360×800, 430×932. Screenshot every screen; zero console errors; measure every interactive target ≥ 44×44 px; inputs ≥ 16 px; bottom-sheet drag/dismiss; tab bar safe area; poster→detail transition; download states; pause/resume; settings save. Then 768 and 1280 px; offline reload; reduced-motion; View Transitions fallback.
-  - [ ] 9.5 Production-style run on `PORT=8790`: `/`, `/api/health`, SPA fallback, and API routes respond as expected.
-  - [ ] 9.6 Mark `[x]` after all checks pass.
+  - [x] 9.1 Desktop/tablet CSS ≥ 768 px: 3–5 column poster grid, optional left rail replacing the bottom tab bar, centered max-width content; check 768 and 1280 px layouts.
+  - [x] 9.2 Polish: reduced motion, focus-visible rings, aria labels/live regions, keyboard operation of tab bar/sheets/segmented control, skeletons, empty states, toasts.
+  - [x] 9.3 Run full static verification: `bun test`, `bun run typecheck`, syntax check every `public/js/**/*.js`, `bun run build` assets present.
+  - [x] 9.4 Browser verification (Interceptor, real Chrome, device emulation) against local stub TMDB + stub qBittorrent servers — **mobile first**: 390×844 primary, 360×800, 430×932. Screenshot every screen; zero console errors; measure every interactive target ≥ 44×44 px; inputs ≥ 16 px; bottom-sheet drag/dismiss; tab bar safe area; poster→detail transition; download states; pause/resume; settings save. Then 768 and 1280 px; offline reload; reduced-motion; View Transitions fallback.
+  - [x] 9.5 Production-style run on `PORT=8790`: `/`, `/api/health`, SPA fallback, and API routes respond as expected.
+  - [x] 9.6 Mark `[x]` after all checks pass.
 
 ---
 

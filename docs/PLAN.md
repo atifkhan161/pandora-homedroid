@@ -2,7 +2,7 @@
 
 A basic installable PWA that browses movies and TV shows from TMDB, finds torrents through qBittorrent's search engine, and sends them to qBittorrent for download. Built **mobile-screen-first with a native-app feel** in **vanilla JavaScript with Basecoat (the shadcn/ui look for plain HTML)**, and deployed with **Homedroid's basic deployment engine** (Git deployment, Bun runtime).
 
-Status: **Tasks 1–8 complete — scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages; Tasks 9–10 pending.** Port **8790** confirmed.
+Status: **Tasks 1–9 complete — scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement and full verification; Task 10 (final docs) pending.** Port **8790** confirmed.
 
 📚 **Research notes:** [`RESEARCH.md`](./RESEARCH.md) — every source, URL, and finding behind this plan.
 
@@ -336,7 +336,7 @@ pandora-homedroid/
 6. **Browse pages (mobile)** — infinite list controller, 2-column poster grid, Movies + TV pages with every filter chip row + Discover **bottom sheet**, Search page with recent searches. ✅ At 390×844 infinite scroll loads pages 1→2→3, stops at end, resets on filter change; filter chips scroll-snap natively.
 7. **Detail pages + Torrent bottom sheet (mobile)** — full-bleed backdrop, sticky "Find Torrents" CTA, metadata, seasons, cast scroller; sheet opens with drag handle, prefilled search, results list, download button states, all error/empty states; shared-element poster → detail transition. ✅ Against mock qBittorrent stub every sheet state renders; swipe-down/backdrop/Escape close works.
 8. **Torrents + Settings pages (mobile)** — live torrent cards (3 s polling), speed stat cards, segmented filter, pause/resume 44 px buttons, plugin diagnostics/install helper; grouped-card settings with Test/Save/Clear and source badges. ✅ Against stubs, torrent states/plugins/speeds render, the plugin card shows the qBittorrent version, and Settings shows source badges without exposing stored secrets.
-9. **Tablet/desktop enhancement + polish** — ≥768 px poster grid / optional rail; skeletons, toasts, reduced-motion, a11y focus checks; `bun test`, `tsc --noEmit`, production run on `PORT=8790`; real Chrome via Interceptor: mobile emulation first (360×800, 390×844, 430×932), then tablet/desktop (768, 1280); live-API check when keys are entered.
+9. **Tablet/desktop enhancement + polish** — ≥768 px poster grid / optional rail; skeletons, toasts, reduced-motion, a11y focus checks; `bun test`, `tsc --noEmit`, production run on `PORT=8790`; real Chrome: mobile emulation first (360×800, 390×844, 430×932), then tablet/desktop (768, 1280); live-API check when keys are entered. ✅ 143 tests pass; 3/4/5-column grid at 768/1024/1280, 84 px left rail replacing the bottom bar, centered 1120 px content (780 px Settings), zero console errors at all five widths, 44 px targets and 16 px inputs enforced, sheets drag/Escape close, reduced-motion + View Transitions fallback + offline reload verified; `PORT=8790 bun run start` serves `/`, `/api/health`, SPA fallback, static assets and 404/503 JSON errors.
 10. **README + deployment doc** — local dev, Homedroid deployment settings (port, env, pipeline, hooks), qBittorrent module setup (credentials, Python + search plugins), HTTPS/PWA-install note, mobile/native design notes.
 
 ---
