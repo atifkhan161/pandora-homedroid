@@ -10,7 +10,7 @@
  * bump VERSION so installed clients refresh their precache.
  */
 
-const VERSION = "pandora-v1";
+const VERSION = "pandora-v2";
 const SHELL_CACHE = `${VERSION}-shell`;
 const TMDB_API_CACHE = `${VERSION}-tmdb-api`;
 const IMAGE_CACHE = `${VERSION}-tmdb-images`;
@@ -33,6 +33,8 @@ const APP_SHELL = [
   "/js/api.js",
   "/js/format.js",
   "/js/icons.js",
+  "/js/list.js",
+  "/js/detail.js",
   "/js/components/app-shell.js",
   "/js/components/tab-bar.js",
   "/js/components/app-header.js",
@@ -45,6 +47,17 @@ const APP_SHELL = [
   "/js/components/haptics.js",
   "/js/components/toast.js",
   "/js/components/skeleton.js",
+  "/js/components/empty-state.js",
+  "/js/components/torrent-sheet.js",
+  "/js/pages/browse.js",
+  "/js/pages/movies.js",
+  "/js/pages/tv.js",
+  "/js/pages/search.js",
+  "/js/pages/detail-page.js",
+  "/js/pages/movie-detail.js",
+  "/js/pages/tv-detail.js",
+  "/js/pages/torrents.js",
+  "/js/pages/settings.js",
 ];
 
 self.addEventListener("install", (event) => {
