@@ -5,6 +5,8 @@ import { createEmptyState } from "./components/empty-state.js";
 import { createMoviesPage } from "./pages/movies.js";
 import { createTvPage } from "./pages/tv.js";
 import { createSearchPage } from "./pages/search.js";
+import { createMovieDetailPage } from "./pages/movie-detail.js";
+import { createTvDetailPage } from "./pages/tv-detail.js";
 
 const TITLE_BY_PAGE = {
   movies: "Movies",
@@ -48,20 +50,8 @@ function buildPages() {
     movies: (context) => createMoviesPage(context),
     tv: (context) => createTvPage(context),
     search: (context) => createSearchPage(context),
-    "movie-detail": ({ params }) =>
-      createPlaceholderPage({
-        iconName: "film",
-        heading: "Movie details",
-        description: `Details for movie #${params.id} and the Find Torrents sheet arrive in the detail task.`,
-        title: "Movie",
-      })(),
-    "tv-detail": ({ params }) =>
-      createPlaceholderPage({
-        iconName: "tv",
-        heading: "TV show details",
-        description: `Details for TV show #${params.id}, season picker, and Find Torrents arrive in the detail task.`,
-        title: "TV Show",
-      })(),
+    "movie-detail": (context) => createMovieDetailPage(context),
+    "tv-detail": (context) => createTvDetailPage(context),
     torrents: createPlaceholderPage({
       iconName: "download",
       heading: "Torrents",
@@ -130,10 +120,11 @@ function boot() {
     notFound: notFoundPage(),
     onRouteChange(match) {
       const title = TITLE_BY_PAGE[match.page] ?? "Pandora";
+      const isDetail =
+        match.page === "movie-detail" || match.page === "tv-detail";
       shell.setTitle(title);
-      shell.setBack(
-        match.page === "movie-detail" || match.page === "tv-detail",
-      );
+      shell.setBack(isDetail);
+      shell.setTabBarHidden(isDetail);
       shell.setActiveTab(match.path);
       shell.announce(`${title} loaded`);
     },

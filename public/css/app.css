@@ -1196,6 +1196,556 @@ textarea:focus-visible,
   margin-top: 4px;
 }
 
+/* ---- Detail pages ------------------------------------------------------- */
+
+.page--detail {
+  padding-top: 0;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+.detail-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 300px;
+  margin: 0 calc(-1 * (var(--app-gutter) + env(safe-area-inset-right, 0px))) 0
+    calc(-1 * (var(--app-gutter) + env(safe-area-inset-left, 0px)));
+  padding: 24px calc(var(--app-gutter) + env(safe-area-inset-right, 0px)) 20px
+    calc(var(--app-gutter) + env(safe-area-inset-left, 0px));
+  overflow: hidden;
+  border-radius: 0 0 22px 22px;
+  background: var(--app-surface);
+}
+
+.detail-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.detail-backdrop__gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    var(--app-bg) 4%,
+    color-mix(in srgb, var(--app-bg) 72%, transparent) 42%,
+    rgba(0, 0, 0, 0.12) 100%
+  );
+}
+
+.detail-back {
+  position: absolute;
+  top: 10px;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.detail-hero__content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.detail-poster {
+  flex: 0 0 auto;
+  width: clamp(92px, 28vw, 132px);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--app-border-strong);
+  background: var(--app-surface-2);
+  box-shadow: var(--app-shadow);
+}
+
+.detail-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.detail-poster__placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  background: linear-gradient(160deg, var(--app-surface-2), var(--app-surface));
+}
+
+.detail-poster__placeholder span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-hero__info {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 2px;
+}
+
+.detail-title {
+  margin: 0 0 8px;
+  font-size: clamp(1.35rem, 6vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--app-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.detail-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--app-warning);
+  font-weight: 700;
+}
+
+.detail-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-surface-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.detail-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.detail-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--app-surface-2) 86%, transparent);
+  color: var(--app-fg);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 20px;
+}
+
+.detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detail-section-title {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--app-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.detail-overview {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.58;
+}
+
+.detail-overview.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-overview__toggle {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--app-accent);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.cast-scroller {
+  display: flex;
+  gap: 12px;
+  margin: 0 calc(-1 * (var(--app-gutter) + env(safe-area-inset-right, 0px)));
+  padding: 2px calc(var(--app-gutter) + env(safe-area-inset-right, 0px)) 6px
+    calc(var(--app-gutter) + env(safe-area-inset-left, 0px));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.cast-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.cast-card {
+  flex: 0 0 92px;
+  width: 92px;
+  scroll-snap-align: start;
+  text-align: center;
+}
+
+.cast-card__avatar {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-2);
+  color: var(--app-muted);
+}
+
+.cast-card__avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cast-card__name {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cast-card__character {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--app-muted);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-seasons .chip-scroller {
+  margin-top: -2px;
+}
+
+.detail-season-info {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.detail-cta {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: flex;
+  padding: 10px calc(var(--app-gutter) + env(safe-area-inset-right, 0px))
+    calc(10px + env(safe-area-inset-bottom, 0px))
+    calc(var(--app-gutter) + env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--app-border);
+  background: var(--app-bar-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .detail-cta {
+    background: var(--app-bg);
+  }
+}
+
+.detail-cta__button {
+  flex: 1;
+  max-width: 640px;
+  margin: 0 auto;
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+.detail-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 12px;
+}
+
+.detail-skeleton__backdrop {
+  width: 100%;
+  height: 230px;
+  border-radius: 18px;
+}
+
+.detail-skeleton__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.detail-skeleton__poster {
+  flex: 0 0 108px;
+  width: 108px;
+}
+
+.detail-skeleton__lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.detail-error {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.detail-error__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.detail-error__actions .btn {
+  flex: 1;
+}
+
+/* ---- Torrent search bottom sheet ---------------------------------------- */
+
+.torrent-sheet[open] {
+  height: min(90dvh, var(--sheet-vv-height, 90dvh));
+  max-height: min(90dvh, var(--sheet-vv-height, 90dvh));
+}
+
+.torrent-sheet .bottom-sheet__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.torrent-search {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -14px -16px 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+
+.torrent-search__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.torrent-search__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.torrent-search__submit {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.torrent-season-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.torrent-season-label {
+  flex: 0 0 auto;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--app-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.torrent-season {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.torrent-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 180px;
+}
+
+.torrent-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.torrent-status__text {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.torrent-status__hint {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+}
+
+.torrent-partial {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--app-warning) 42%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--app-warning) 12%, var(--app-surface));
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.torrent-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface-2);
+}
+
+.torrent-result.is-sent {
+  border-color: color-mix(in srgb, var(--app-success) 45%, transparent);
+}
+
+.torrent-result__name {
+  margin: 0;
+  font-size: 0.865rem;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.torrent-result__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.78rem;
+  color: var(--app-muted);
+}
+
+.torrent-meta__seeders {
+  color: var(--app-success);
+  font-weight: 600;
+}
+
+.torrent-meta__leechers {
+  color: var(--app-danger);
+  font-weight: 600;
+}
+
+.torrent-meta__site {
+  margin-left: auto;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrent-result__download {
+  width: 100%;
+  min-height: 44px;
+}
+
+.torrent-result__download.is-busy,
+.torrent-result__download:disabled {
+  opacity: 0.72;
+}
+
+.torrent-result__download.is-sent,
+.torrent-result__download.is-sent:disabled {
+  opacity: 1;
+  border: 1px solid color-mix(in srgb, var(--app-success) 45%, transparent);
+  background: color-mix(in srgb, var(--app-success) 16%, var(--app-surface-2));
+  color: var(--app-success);
+}
+
+.torrent-state {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.torrent-state .empty-state {
+  padding: 22px 16px;
+}
+
 /* ---- View transitions -------------------------------------------------- */
 
 @view-transition {

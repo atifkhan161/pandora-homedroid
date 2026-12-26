@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–6 complete; Task 7 not started.**
+> Status: **Tasks 1–7 complete; Task 8 not started.**
 
 ---
 
@@ -128,15 +128,15 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 7 — Detail pages + Torrent bottom sheet
 
-- [ ] **7. Movie/TV detail pages and the torrent search sheet**
+- [x] **7. Movie/TV detail pages and the torrent search sheet**
   - _Requirements:_ R7.1–R7.3; `PLAN.md` §6.4, §7.3 items 4–5
   - _Properties:_ CP19
-  - [ ] 7.1 **Property tests first** in `tests/property/detail.test.ts` — **CP19 (R7.2, R7.3, invariant):** prefill builder produces `Title Year` for movies and `Title S01` (zero-padded) for TV for any title/year/season; season list derivation from TMDB seasons; error message mapping covers every qbt error state (409, no plugins, unconfigured, unreachable, partial, empty).
-  - [ ] 7.2 Confirm red before implementing.
-  - [ ] 7.3 `public/js/pages/movie-detail.js` and `tv-detail.js`: full-bleed backdrop + gradient, poster, title/year, rating/runtime/genres, expandable overview, cast scroller, TV season chips, sticky "Find Torrents" CTA, back button, shared-element transition hook.
-  - [ ] 7.4 `public/js/components/torrent-sheet.js`: bottom sheet ~90dvh with drag handle/snap/dismiss/focus trap, header "Torrents — <Title>", prefilled editable query + season selector, auto-search, sticky search input, result rows (clamped filename, size, seeders/leechers, site, Download → busy → "Sent ✓"), skeleton/empty/partial/error/unconfigured/no-plugin states with links.
-  - [ ] 7.5 Wire `POST /api/qbt/download` with per-row busy state, haptic tap, toast feedback.
-  - [ ] 7.6 Mark `[x]` after `bun test` passes.
+  - [x] 7.1 **Property tests first** in `tests/property/detail.test.ts` — **CP19 (R7.2, R7.3, invariant):** prefill builder produces `Title Year` for movies and `Title S01` (zero-padded) for TV for any title/year/season; season list derivation from TMDB seasons; error message mapping covers every qbt error state (409, no plugins, unconfigured, unreachable, partial, empty).
+  - [x] 7.2 Confirm red before implementing.
+  - [x] 7.3 `public/js/pages/movie-detail.js` and `tv-detail.js`: full-bleed backdrop + gradient, poster, title/year, rating/runtime/genres, expandable overview, cast scroller, TV season chips, sticky "Find Torrents" CTA, back button, shared-element transition hook.
+  - [x] 7.4 `public/js/components/torrent-sheet.js`: bottom sheet ~90dvh with drag handle/snap/dismiss/focus trap, header "Torrents — <Title>", prefilled editable query + season selector, auto-search, sticky search input, result rows (clamped filename, size, seeders/leechers, site, Download → busy → "Sent ✓"), skeleton/empty/partial/error/unconfigured/no-plugin states with links.
+  - [x] 7.5 Wire `POST /api/qbt/download` with per-row busy state, haptic tap, toast feedback.
+  - [x] 7.6 Mark `[x]` after `bun test` passes.
 
 ---
 

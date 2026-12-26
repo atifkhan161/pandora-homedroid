@@ -1,0 +1,490 @@
+// Shared movie / TV detail page: full-bleed backdrop, metadata, expandable
+// overview, cast strip, TV seasons, and the sticky Find Torrents CTA.
+import { api } from "../api.js";
+import { deriveSeasons } from "../detail.js";
+import { formatDate, formatRuntime, imageUrl } from "../format.js";
+import { iconElement } from "../icons.js";
+import { createEmptyState } from "../components/empty-state.js";
+import { createChipScroller } from "../components/chip-scroller.js";
+import { createSkeleton } from "../components/skeleton.js";
+import { createTorrentSheet } from "../components/torrent-sheet.js";
+import { haptic } from "../components/haptics.js";
+import { posterTransitionName } from "../components/poster-card.js";
+
+function createDetailSkeleton() {
+  const wrap = document.createElement("div");
+  wrap.className = "detail-skeleton";
+  wrap.setAttribute("role", "status");
+  wrap.setAttribute("aria-label", "Loading details");
+
+  const backdrop = createSkeleton({ className: "detail-skeleton__backdrop" });
+  const row = document.createElement("div");
+  row.className = "detail-skeleton__row";
+  const poster = createSkeleton({ className: "app-skeleton--poster" });
+  poster.classList.add("detail-skeleton__poster");
+  const lines = document.createElement("div");
+  lines.className = "detail-skeleton__lines";
+  lines.append(
+    createSkeleton({ height: 26, width: "72%" }),
+    createSkeleton({ height: 14, width: "48%" }),
+    createSkeleton({ height: 14, width: "86%" }),
+    createSkeleton({ height: 14, width: "64%" }),
+  );
+  row.append(poster, lines);
+  wrap.append(backdrop, row, createSkeleton({ height: 92, width: "100%" }));
+  return wrap;
+}
+
+function posterPlaceholder(kind, title) {
+  const placeholder = document.createElement("div");
+  placeholder.className = "detail-poster__placeholder";
+  const iconNode = iconElement(kind === "tv" ? "tv" : "film", { size: 28 });
+  if (iconNode) placeholder.append(iconNode);
+  const label = document.createElement("span");
+  label.textContent = title;
+  placeholder.append(label);
+  return placeholder;
+}
+
+function castAvatar(kind, name, profileUrl) {
+  const avatar = document.createElement("div");
+  avatar.className = "cast-card__avatar";
+  if (profileUrl) {
+    const img = document.createElement("img");
+    img.src = profileUrl;
+    img.alt = "";
+    img.width = 84;
+    img.height = 84;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener(
+      "error",
+      () => {
+        avatar.replaceChildren();
+        const iconNode = iconElement(kind === "tv" ? "tv" : "film", { size: 24 });
+        if (iconNode) avatar.append(iconNode);
+      },
+      { once: true },
+    );
+    avatar.append(img);
+  } else {
+    const iconNode = iconElement(kind === "tv" ? "tv" : "film", { size: 24 });
+    if (iconNode) avatar.append(iconNode);
+  }
+  if (!profileUrl) avatar.setAttribute("aria-hidden", "true");
+  return avatar;
+}
+
+export function createDetailPage({
+  mediaType = "movie",
+  params = {},
+  signal,
+  navigate,
+} = {}) {
+  const kind = mediaType === "tv" ? "tv" : "movie";
+  const routeBase = kind === "tv" ? "/tv" : "/movies";
+  const section = document.createElement("section");
+  section.className = "page page--detail";
+
+  let destroyed = false;
+  let loadGeneration = 0;
+  let torrentSheet = null;
+
+  function goBack() {
+    haptic(6);
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      window.history.back();
+    } else if (typeof navigate === "function") {
+      navigate(`${routeBase}/trending-week`);
+    }
+  }
+
+  function renderError(err) {
+    const wrap = document.createElement("div");
+    wrap.className = "detail-error";
+    const message =
+      err && typeof err.message === "string" && err.message.trim()
+        ? err.message
+        : `Could not load this ${kind === "tv" ? "TV show" : "movie"}.`;
+    wrap.append(
+      createEmptyState({
+        iconName: "alert-triangle",
+        heading: `Couldn't load this ${kind === "tv" ? "TV show" : "movie"}`,
+        description: message,
+      }),
+    );
+
+    const actions = document.createElement("div");
+    actions.className = "detail-error__actions";
+
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn--primary";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => {
+      haptic(6);
+      void load();
+    });
+
+    const back = document.createElement("a");
+    back.className = "btn btn--ghost";
+    back.href = `${routeBase}/trending-week`;
+    back.textContent = kind === "tv" ? "Browse TV" : "Browse movies";
+
+    actions.append(retry, back);
+    wrap.append(actions);
+    section.replaceChildren(wrap);
+  }
+
+  function renderDetail(data) {
+    const item = data && typeof data === "object" ? data : {};
+    const title =
+      typeof item.title === "string" && item.title.trim()
+        ? item.title.trim()
+        : "Untitled";
+    const year =
+      item.year !== null && item.year !== undefined && item.year !== ""
+        ? String(item.year)
+        : "";
+    const rating = Number(item.rating);
+    const ratingText = Number.isFinite(rating) && rating > 0 ? rating.toFixed(1) : "";
+    const runtime = formatRuntime(item.runtime);
+    const backdropUrl = imageUrl(item.backdropPath ?? item.posterPath, "w780");
+    const posterUrl = imageUrl(item.posterPath, "w342");
+
+    try {
+      if (typeof document !== "undefined") {
+        document.title = `${title} · Pandora`;
+      }
+    } catch {
+      // Title updates are best-effort.
+    }
+
+    const hero = document.createElement("div");
+    hero.className = "detail-hero";
+
+    if (backdropUrl) {
+      const backdrop = document.createElement("img");
+      backdrop.className = "detail-backdrop";
+      backdrop.src = backdropUrl;
+      backdrop.alt = "";
+      backdrop.decoding = "async";
+      backdrop.addEventListener(
+        "error",
+        () => {
+          backdrop.remove();
+        },
+        { once: true },
+      );
+      hero.append(backdrop);
+    }
+
+    const gradient = document.createElement("div");
+    gradient.className = "detail-backdrop__gradient";
+
+    const backButton = document.createElement("button");
+    backButton.type = "button";
+    backButton.className = "icon-button detail-back";
+    backButton.setAttribute("aria-label", "Go back");
+    const backIcon = iconElement("chevron-left", { size: 24 });
+    if (backIcon) backButton.append(backIcon);
+    backButton.addEventListener("click", goBack);
+
+    const content = document.createElement("div");
+    content.className = "detail-hero__content";
+
+    const posterWrap = document.createElement("div");
+    posterWrap.className = "detail-poster";
+    posterWrap.style.viewTransitionName = posterTransitionName(
+      kind,
+      item.id ?? params.id,
+    );
+    if (posterUrl) {
+      const img = document.createElement("img");
+      img.src = posterUrl;
+      img.alt = `${title} poster`;
+      img.width = 342;
+      img.height = 513;
+      img.decoding = "async";
+      img.addEventListener(
+        "error",
+        () => {
+          posterWrap.replaceChildren(posterPlaceholder(kind, title));
+        },
+        { once: true },
+      );
+      posterWrap.append(img);
+    } else {
+      posterWrap.append(posterPlaceholder(kind, title));
+    }
+
+    const info = document.createElement("div");
+    info.className = "detail-hero__info";
+
+    const titleEl = document.createElement("h2");
+    titleEl.className = "detail-title";
+    titleEl.textContent = title;
+
+    const meta = document.createElement("div");
+    meta.className = "detail-meta";
+    if (year) {
+      const yearEl = document.createElement("span");
+      yearEl.className = "detail-year";
+      yearEl.textContent = year;
+      meta.append(yearEl);
+    }
+    if (ratingText) {
+      const ratingEl = document.createElement("span");
+      ratingEl.className = "detail-rating";
+      const star = iconElement("star", { size: 14 });
+      if (star) ratingEl.append(star);
+      const value = document.createElement("span");
+      value.textContent = ratingText;
+      ratingEl.append(value);
+      meta.append(ratingEl);
+    }
+    if (runtime) {
+      const runtimeEl = document.createElement("span");
+      runtimeEl.className = "detail-runtime";
+      runtimeEl.textContent = runtime;
+      meta.append(runtimeEl);
+    }
+    const badge = document.createElement("span");
+    badge.className = "detail-badge";
+    badge.textContent = kind === "tv" ? "TV" : "Movie";
+    meta.append(badge);
+
+    const genreList = Array.isArray(item.genres) ? item.genres : [];
+    const genres = document.createElement("div");
+    genres.className = "detail-genres";
+    if (genreList.length > 0) {
+      genres.setAttribute("aria-label", "Genres");
+      for (const genre of genreList) {
+        if (!genre || typeof genre.name !== "string" || !genre.name.trim()) {
+          continue;
+        }
+        const chip = document.createElement("span");
+        chip.className = "detail-chip";
+        chip.textContent = genre.name.trim();
+        genres.append(chip);
+      }
+    }
+
+    info.append(titleEl, meta);
+    if (genres.childElementCount > 0) info.append(genres);
+    content.append(posterWrap, info);
+    hero.append(gradient, backButton, content);
+
+    // ---- Body sections ------------------------------------------------------
+    const body = document.createElement("div");
+    body.className = "detail-body";
+
+    // Overview
+    const overviewSection = document.createElement("section");
+    overviewSection.className = "detail-section";
+    const overviewHeading = document.createElement("h3");
+    overviewHeading.className = "detail-section-title";
+    overviewHeading.textContent = "Overview";
+    overviewSection.append(overviewHeading);
+
+    const overviewText =
+      typeof item.overview === "string" ? item.overview.trim() : "";
+    if (overviewText) {
+      const overview = document.createElement("p");
+      overview.className = "detail-overview";
+      overview.id = "detail-overview";
+      overview.textContent = overviewText;
+      const expandable = overviewText.length > 180 || overviewText.split(/\s+/).length > 36;
+      if (expandable) {
+        overview.classList.add("is-clamped");
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "detail-overview__toggle";
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-controls", overview.id);
+        toggle.textContent = "Read more";
+        toggle.addEventListener("click", () => {
+          haptic(6);
+          const expanded = toggle.getAttribute("aria-expanded") === "true";
+          toggle.setAttribute("aria-expanded", String(!expanded));
+          overview.classList.toggle("is-clamped", expanded);
+          toggle.textContent = expanded ? "Read more" : "Show less";
+        });
+        overviewSection.append(overview, toggle);
+      } else {
+        overviewSection.append(overview);
+      }
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "detail-overview text-muted";
+      empty.textContent = "No overview available.";
+      overviewSection.append(empty);
+    }
+    body.append(overviewSection);
+
+    // Cast
+    const castList = Array.isArray(item.cast)
+      ? [...item.cast]
+          .filter((member) => member && typeof member.name === "string" && member.name.trim())
+          .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      : [];
+    if (castList.length > 0) {
+      const castSection = document.createElement("section");
+      castSection.className = "detail-section";
+      const castHeading = document.createElement("h3");
+      castHeading.className = "detail-section-title";
+      castHeading.textContent = "Cast";
+
+      const scroller = document.createElement("div");
+      scroller.className = "cast-scroller";
+      scroller.setAttribute("role", "list");
+      scroller.setAttribute("aria-label", "Cast");
+
+      for (const member of castList.slice(0, 20)) {
+        const card = document.createElement("div");
+        card.className = "cast-card";
+        card.setAttribute("role", "listitem");
+        const name = member.name.trim();
+        const avatar = castAvatar(kind, name, imageUrl(member.profilePath, "w200"));
+        const nameEl = document.createElement("p");
+        nameEl.className = "cast-card__name";
+        nameEl.textContent = name;
+        const character = document.createElement("p");
+        character.className = "cast-card__character";
+        character.textContent =
+          typeof member.character === "string" ? member.character.trim() : "";
+        card.append(avatar, nameEl);
+        if (character.textContent) card.append(character);
+        scroller.append(card);
+      }
+      castSection.append(castHeading, scroller);
+      body.append(castSection);
+    }
+
+    // TV seasons
+    const seasons = kind === "tv" ? deriveSeasons(item.seasons) : [];
+    let selectedSeason = 1;
+    if (seasons.length > 0) {
+      const preferred = seasons.find((entry) => entry.seasonNumber >= 1);
+      selectedSeason = (preferred ?? seasons[0]).seasonNumber;
+    }
+
+    if (kind === "tv" && seasons.length > 0) {
+      const seasonSection = document.createElement("section");
+      seasonSection.className = "detail-section detail-seasons";
+
+      const seasonHeading = document.createElement("h3");
+      seasonHeading.className = "detail-section-title";
+      seasonHeading.textContent = "Seasons";
+
+      const seasonInfo = document.createElement("p");
+      seasonInfo.className = "detail-season-info text-muted";
+
+      function updateSeasonInfo() {
+        const current = seasons.find(
+          (entry) => entry.seasonNumber === selectedSeason,
+        );
+        if (!current) {
+          seasonInfo.textContent = "";
+          return;
+        }
+        const parts = [
+          `${current.episodeCount} episode${current.episodeCount === 1 ? "" : "s"}`,
+        ];
+        const airDate = formatDate(current.airDate ?? "");
+        if (airDate) parts.push(`premiered ${airDate}`);
+        seasonInfo.textContent = parts.join(" · ");
+      }
+
+      const seasonChips = createChipScroller({
+        items: seasons.map((entry) => ({
+          value: String(entry.seasonNumber),
+          label: entry.name,
+        })),
+        value: String(selectedSeason),
+        label: "Season",
+        onChange(next) {
+          const parsed = Number(next);
+          if (!Number.isInteger(parsed) || parsed < 0) return;
+          selectedSeason = parsed;
+          haptic(6);
+          updateSeasonInfo();
+        },
+      });
+      updateSeasonInfo();
+      seasonSection.append(seasonHeading, seasonChips.element, seasonInfo);
+      body.append(seasonSection);
+    }
+
+    // ---- Sticky Find Torrents CTA -------------------------------------------
+    const cta = document.createElement("div");
+    cta.className = "detail-cta";
+    const ctaButton = document.createElement("button");
+    ctaButton.type = "button";
+    ctaButton.className = "btn btn--primary detail-cta__button";
+    ctaButton.setAttribute("aria-label", `Find torrents for ${title}`);
+    const downloadIcon = iconElement("download", { size: 18 });
+    if (downloadIcon) ctaButton.append(downloadIcon);
+    const ctaLabel = document.createElement("span");
+    ctaLabel.textContent = "Find Torrents";
+    ctaButton.append(ctaLabel);
+    ctaButton.addEventListener("click", () => {
+      haptic(8);
+      if (!torrentSheet) {
+        torrentSheet = createTorrentSheet({
+          mediaType: kind,
+          title,
+          year: year || null,
+          season: selectedSeason,
+          seasons,
+          signal,
+        });
+      }
+      torrentSheet.open({
+        title,
+        year: year || null,
+        season: selectedSeason,
+        seasons,
+      });
+    });
+    cta.append(ctaButton);
+
+    section.replaceChildren(hero, body, cta);
+  }
+
+  async function load() {
+    const gen = ++loadGeneration;
+    section.replaceChildren(createDetailSkeleton());
+    try {
+      const data =
+        kind === "tv"
+          ? await api.tmdbTvDetail(params.id, { signal })
+          : await api.tmdbMovie(params.id, { signal });
+      if (destroyed || gen !== loadGeneration || signal?.aborted) return;
+      renderDetail(data);
+    } catch (err) {
+      if (destroyed || gen !== loadGeneration || signal?.aborted) return;
+      if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
+        return;
+      }
+      renderError(err);
+    }
+  }
+
+  function cleanup() {
+    destroyed = true;
+    loadGeneration += 1;
+    if (torrentSheet) {
+      torrentSheet.destroy();
+      torrentSheet = null;
+    }
+  }
+
+  void load();
+
+  return {
+    element: section,
+    cleanup,
+    title: kind === "tv" ? "TV Show" : "Movie",
+  };
+}
