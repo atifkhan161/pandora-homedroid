@@ -202,7 +202,7 @@ describe("CP4 — SPA fallback (R1.4, R1.5)", () => {
     expect(res.headers.get("content-type")).toContain("text/html");
     const text = await res.text();
     expect(text.toLowerCase()).toContain("<!doctype html>");
-    expect(text).toContain("Pandora is running");
+    expect(text).toContain('<main id="app"');
   });
 
   test("CP4/R1.5: extension-less non-API GET paths serve index.html", async () => {
@@ -219,7 +219,7 @@ describe("CP4 — SPA fallback (R1.4, R1.5)", () => {
         });
         expect(res.status).toBe(200);
         expect(res.headers.get("content-type")).toContain("text/html");
-        expect(await res.text()).toContain("Pandora is running");
+        expect(await res.text()).toContain('<main id="app"');
       }),
       { numRuns: 40 },
     );

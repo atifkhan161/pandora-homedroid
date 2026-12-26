@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–4 complete; Task 5 not started.**
+> Status: **Tasks 1–6 complete; Task 7 not started.**
 
 ---
 
@@ -93,36 +93,36 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 5 — Mobile shell, Basecoat, native-feel components, PWA
 
-- [ ] **5. Mobile-first app shell + native components + PWA assets**
+- [x] **5. Mobile-first app shell + native components + PWA assets**
   - _Requirements:_ R5.1–R5.6; `PLAN.md` §6.2, §6.5, §7.1–§7.4
   - _Properties:_ CP17, CP18
-  - [ ] 5.1 **Property tests first** in `tests/property/frontend.test.ts`:
+  - [x] 5.1 **Property tests first** in `tests/property/frontend.test.ts`:
     - **CP17 — HTML escaping (R5.4, invariant):** `escapeHtml` escapes `< > & " '` for any string; rendered templates contain no injected markup characters.
     - **CP18 — route matching (R5.4, invariant):** every declared route pattern maps to the right page/params; `/tv/:filter` vs `/tv/:id` disambiguate; unknown paths map to not-found.
     - Plus helpers: `format.js` (bytes, runtime, dates, TMDB image URLs) and route-filter maps.
-  - [ ] 5.2 Confirm red before implementing.
-  - [ ] 5.3 `public/index.html`: full mobile shell meta (`viewport-fit=cover`, `theme-color`, iOS web-app tags, `mobile-web-app-capable`), local Basecoat + `app.css`, `<main id="app">`, live region, toast container, update toast.
-  - [ ] 5.4 `public/css/app.css`: mobile-first native design system — system fonts, safe-area padding, `100dvh`/`100vh` fallback, blurred header/tab bar, large-title header, bottom sheets, segmented control, chip scroller (`scroll-snap`), 2-column poster grid, skeletons, press states, 44×44 targets, inputs ≥ 16 px, `overscroll-behavior`, dark + light theme, reduced-motion rules.
-  - [ ] 5.5 Components in `public/js/components/`: `tab-bar.js`, `app-header.js`, `bottom-sheet.js`, `segmented.js`, `chip-scroller.js`, `poster-card.js`, `poster-grid.js`, `transitions.js`, `haptics.js`, `toast.js`, `skeleton.js`, `app-shell.js`.
-  - [ ] 5.6 `public/js/router.js`, `app.js`, `api.js`, `format.js`, `icons.js`: history router with params/cleanup/scroll restore/transition direction; fetch wrapper with unified errors; inline Lucide SVG icons.
-  - [ ] 5.7 PWA assets: `public/manifest.webmanifest`, `scripts/gen-icons.ts` + generated icons, `public/sw.js` (versioned precache, capped image cache, network-first `/api/tmdb/*`, network-only `/api/qbt/*` + `/api/settings*`, offline fallback), `public/offline.html`, offline/install banner handling.
-  - [ ] 5.8 Verify: `bun run build` assets present; `bun test`; syntax-check every `public/js/**/*.js`.
-  - [ ] 5.9 Mark `[x]` after checks pass.
+  - [x] 5.2 Confirm red before implementing.
+  - [x] 5.3 `public/index.html`: full mobile shell meta (`viewport-fit=cover`, `theme-color`, iOS web-app tags, `mobile-web-app-capable`), local Basecoat + `app.css`, `<main id="app">`, live region, toast container, update toast.
+  - [x] 5.4 `public/css/app.css`: mobile-first native design system — system fonts, safe-area padding, `100dvh`/`100vh` fallback, blurred header/tab bar, large-title header, bottom sheets, segmented control, chip scroller (`scroll-snap`), 2-column poster grid, skeletons, press states, 44×44 targets, inputs ≥ 16 px, `overscroll-behavior`, dark + light theme, reduced-motion rules.
+  - [x] 5.5 Components in `public/js/components/`: `tab-bar.js`, `app-header.js`, `bottom-sheet.js`, `segmented.js`, `chip-scroller.js`, `poster-card.js`, `poster-grid.js`, `transitions.js`, `haptics.js`, `toast.js`, `skeleton.js`, `app-shell.js`.
+  - [x] 5.6 `public/js/router.js`, `app.js`, `api.js`, `format.js`, `icons.js`: history router with params/cleanup/scroll restore/transition direction; fetch wrapper with unified errors; inline Lucide SVG icons.
+  - [x] 5.7 PWA assets: `public/manifest.webmanifest`, `scripts/gen-icons.ts` + generated icons, `public/sw.js` (versioned precache, capped image cache, network-first `/api/tmdb/*`, network-only `/api/qbt/*` + `/api/settings*`, offline fallback), `public/offline.html`, offline/install banner handling.
+  - [x] 5.8 Verify: `bun run build` assets present; `bun test`; syntax-check every `public/js/**/*.js`.
+  - [x] 5.9 Mark `[x]` after checks pass.
 
 ---
 
 ## Task 6 — Browse pages: Movies, TV, Search
 
-- [ ] **6. Movies, TV, Search pages with filters + infinite scroll**
+- [x] **6. Movies, TV, Search pages with filters + infinite scroll**
   - _Requirements:_ R6.1–R6.3; `PLAN.md` §6.1, §6.3, §7.3 items 2–3
   - _Properties:_ CP20
-  - [ ] 6.1 **Property tests first** in `tests/property/browse.test.ts` — **CP20 (R6.1–R6.3, stateful model):** the list reducer dedupes by id, appends pages, stops at `totalPages`/500, resets on filter change, caches per filter key; filter definitions cover every movie/TV filter; discover query builder validates genre/year/rating/sort.
-  - [ ] 6.2 Confirm red before implementing.
-  - [ ] 6.3 `public/js/list.js`: infinite-scroll controller (`IntersectionObserver` sentinel 600 px, dedupe, end state, error+retry, per-filter cache, skeletons).
-  - [ ] 6.4 `public/js/pages/movies.js`: large title, chip scroller (Trending Day/Week, Popular, Top Rated, Now Playing, Upcoming, Discover), Discover bottom sheet (genres, year, min rating, sort), 2-column grid, infinite scroll.
-  - [ ] 6.5 `public/js/pages/tv.js`: same for TV filters (Trending Day/Week, Popular, Top Rated, On The Air, Airing Today, Discover with first-air year).
-  - [ ] 6.6 `public/js/pages/search.js`: autofocused 16 px field, Movies/TV segmented control, recent searches (localStorage), debounce, infinite scroll, empty/error states.
-  - [ ] 6.7 Mark `[x]` after `bun test` passes.
+  - [x] 6.1 **Property tests first** in `tests/property/browse.test.ts` — **CP20 (R6.1–R6.3, stateful model):** the list reducer dedupes by id, appends pages, stops at `totalPages`/500, resets on filter change, caches per filter key; filter definitions cover every movie/TV filter; discover query builder validates genre/year/rating/sort.
+  - [x] 6.2 Confirm red before implementing.
+  - [x] 6.3 `public/js/list.js`: infinite-scroll controller (`IntersectionObserver` sentinel 600 px, dedupe, end state, error+retry, per-filter cache, skeletons).
+  - [x] 6.4 `public/js/pages/movies.js`: large title, chip scroller (Trending Day/Week, Popular, Top Rated, Now Playing, Upcoming, Discover), Discover bottom sheet (genres, year, min rating, sort), 2-column grid, infinite scroll.
+  - [x] 6.5 `public/js/pages/tv.js`: same for TV filters (Trending Day/Week, Popular, Top Rated, On The Air, Airing Today, Discover with first-air year).
+  - [x] 6.6 `public/js/pages/search.js`: autofocused 16 px field, Movies/TV segmented control, recent searches (localStorage), debounce, infinite scroll, empty/error states.
+  - [x] 6.7 Mark `[x]` after `bun test` passes.
 
 ---
 
