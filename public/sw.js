@@ -10,7 +10,7 @@
  * bump VERSION so installed clients refresh their precache.
  */
 
-const VERSION = "pandora-v2";
+const VERSION = "pandora-v3";
 const SHELL_CACHE = `${VERSION}-shell`;
 const TMDB_API_CACHE = `${VERSION}-tmdb-api`;
 const IMAGE_CACHE = `${VERSION}-tmdb-images`;

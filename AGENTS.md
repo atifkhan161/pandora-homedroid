@@ -15,11 +15,11 @@ Current status: **All 10 tasks complete** — the app is built and verified (sca
 - **shadcn look via Basecoat CSS 1.5.2** (`basecoat-css`, MIT). Vendor `basecoat.cdn.min.css` and `js/all.min.js` from `node_modules` into `public/vendor/basecoat/` at build time; no CDN at runtime. Basecoat is used for tokens and form/feedback primitives — mobile layout/navigation components are ours.
 - **Backend is TypeScript on Bun**, compatible with **Bun 1.3.0** (the version Homedroid installs on the phone). Use long-stable APIs (`Bun.serve`, `Bun.file`, `fetch`); avoid post-1.3-only APIs. Zero runtime dependencies beyond Basecoat assets; `bun test` for unit tests.
 - **All TMDB and qBittorrent calls go through the backend** under `/api/*`. The browser never talks to TMDB or qBittorrent directly and never receives raw secrets.
-- **Settings live outside the repo checkout** — `$PANDORA_DATA_DIR/settings.json`, else `~/.config/pandora-homedroid/settings.json` (mode `0600`), with optional env fallback (`TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`). Homedroid redeploy runs `git reset --hard` + `git clean -fdx` inside the project folder, so anything stored inside `/srv/<id>` is wiped.
+- **Settings live outside the repo checkout** — `$PANDORA_DATA_DIR/settings.json`, else `~/.config/pandora-homedroid/settings.json` (mode `0600`), with optional env fallback (`TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`). For local runs a gitignored `.env` at the repo root works too (Bun auto-loads it; template in `.env.example`). Homedroid redeploy runs `git reset --hard` + `git clean -fdx` inside the project folder, so anything stored inside `/srv/<id>` is wiped.
 - **Commit `bun.lock`** so Homedroid detects the **Bun** runtime before Node's `package.json` rule (detection order: `deno.json` → `bun.lock`/`bun.lockb` → Bun → …).
 - **Deployment port is 8790** (confirmed). The server binds `process.env.HOST ?? "127.0.0.1"` and `process.env.PORT ?? 8787` (8790 comes from Homedroid's `$PORT`).
 - **Do not modify Homedroid** — this repo only consumes its deployment engine, environment, and qBittorrent module.
-- **Never commit secrets** (`.env`, API keys, account passwords). `.gitignore` covers `node_modules`, `data/`, `.DS_Store`.
+- **Never commit secrets** (`.env`, API keys, account passwords). `.gitignore` covers `node_modules`, `data/`, `.DS_Store`, `.env`.
 
 ## Repository layout
 

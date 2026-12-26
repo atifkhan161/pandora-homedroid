@@ -77,6 +77,8 @@ Environment variables (all optional; saved Settings values take precedence over 
 | `QBT_API_KEY` | qBittorrent API key (server ≥ 5.2) |
 | `QBT_USERNAME`, `QBT_PASSWORD` | qBittorrent Web UI login (`admin` + module-card password on Homedroid) |
 
+For local runs you can also use a gitignored **`.env`** file: copy `.env.example` to `.env`, paste your keys, and restart the server — Bun loads it automatically (empty values are treated as unset; anything saved in the in-app Settings panel still wins). On a Homedroid phone use the deployment environment instead, because a redeploy wipes `.env` from the checkout.
+
 Backend API (all same-origin under `/api/*`; the browser never calls TMDB/qBittorrent directly):
 
 - `GET /api/health` → `{ ok: true }`

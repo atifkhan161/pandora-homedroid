@@ -12,7 +12,18 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **All 10 tasks complete.**
+> Status: **All 10 tasks complete.** Post-ship fixes below.
+
+---
+
+## Post-ship fixes
+
+- [x] **P1. Test buttons on the Settings page save pending changes first (`tmdb_not_configured` after pasting a key)**
+  - _Symptom:_ pasting a TMDB key and pressing **Test TMDB** immediately returned `tmdb_not_configured`, because the test resolved credentials from saved settings while the typed token was still unsaved.
+  - _Requirements:_ R8.3; _Properties:_ CP23 (`pages.test.ts`)
+  - [x] `planTestSequence` pure helper + property tests; Test buttons now save (same validation/PUT/errors as Save) before testing; invalid forms block the test.
+  - [x] `public/sw.js` VERSION bumped to `pandora-v3` so installed clients refresh the precached `settings.js`.
+  - [x] Added gitignored `.env` + committed `.env.example` for local secrets (Bun auto-loads it; Homedroid uses deployment env vars instead); README/PLAN/RESEARCH/AGENTS synced.
 
 ---
 

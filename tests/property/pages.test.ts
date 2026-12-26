@@ -15,6 +15,7 @@ import {
   SETTINGS_FIELDS,
   validateQbtUrl,
   buildSettingsPayload,
+  planTestSequence,
   sourceLabel,
 // @ts-expect-error - plain JS frontend module (no type declarations)
 } from "../../public/js/pages/settings.js";
@@ -365,5 +366,88 @@ describe("CP22 — settings form payload builder (R8.2)", () => {
     expect(sourceLabel("env")).toBe("Environment");
     expect(sourceLabel("none")).toBe("Not set");
     expect(sourceLabel("bogus")).toBe("Not set");
+  });
+});
+
+describe("CP23 — Test buttons save pending changes first (R8.3)", () => {
+  test("CP23/R8.3: an empty form needs no save before testing", () => {
+    expect(planTestSequence({})).toEqual({
+      ok: true,
+      payload: {},
+      errors: {},
+      shouldSave: false,
+    });
+    expect(
+      planTestSequence({
+        tmdbCredential: "  ",
+        qbtUrl: "",
+        qbtApiKey: "\t",
+        qbtUsername: " ",
+        qbtPassword: "",
+      }),
+    ).toMatchObject({ ok: true, shouldSave: false });
+  });
+
+  test("CP23/R8.3: any pending value or clear flag must be saved before testing", () => {
+    expect(planTestSequence({ tmdbCredential: "key" })).toMatchObject({
+      ok: true,
+      shouldSave: true,
+    });
+    expect(
+      planTestSequence({}, { clear: { tmdbCredential: true } }),
+    ).toMatchObject({ ok: true, shouldSave: true });
+    expect(
+      planTestSequence({ qbtUrl: "http://127.0.0.1:8081" }),
+    ).toMatchObject({ ok: true, shouldSave: true });
+  });
+
+  test("CP23/R8.3: an invalid form never saves and never tests", () => {
+    const invalid = planTestSequence({ qbtUrl: "ftp://bad", tmdbCredential: "k" });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.shouldSave).toBe(false);
+    expect(invalid.errors.qbtUrl).toBeTruthy();
+  });
+
+  test("CP23/R8.3: arbitrary forms — shouldSave exactly when the payload is valid and non-empty", () => {
+    const textArb = fc.oneof(
+      fc.constantFrom("", "   ", "\t", " value ", "key-1234", "pass word "),
+      fc.string({ maxLength: 20 }),
+    );
+    const urlArb = fc.constantFrom(
+      "",
+      "  ",
+      "http://127.0.0.1:8081",
+      "https://qbt.example.com/qbt/",
+      "ftp://bad.example",
+      "not a url",
+    );
+    fc.assert(
+      fc.property(
+        fc.record({
+          tmdbCredential: textArb,
+          qbtUrl: urlArb,
+          qbtApiKey: textArb,
+          qbtUsername: textArb,
+          qbtPassword: textArb,
+        }),
+        fc.record({
+          tmdbCredential: fc.boolean(),
+          qbtUrl: fc.boolean(),
+          qbtApiKey: fc.boolean(),
+          qbtUsername: fc.boolean(),
+          qbtPassword: fc.boolean(),
+        }),
+        (form, clearFlags) => {
+          const plan = planTestSequence(form, { clear: clearFlags });
+          const direct = buildSettingsPayload(form, { clear: clearFlags });
+          expect(plan.ok).toBe(direct.ok);
+          expect(plan.payload).toEqual(direct.payload);
+          expect(plan.errors).toEqual(direct.errors);
+          expect(plan.shouldSave).toBe(
+            direct.ok && Object.keys(direct.payload).length > 0,
+          );
+        },
+      ),
+    );
   });
 });

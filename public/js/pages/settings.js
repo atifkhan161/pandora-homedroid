@@ -100,6 +100,20 @@ export function sourceLabel(source) {
   return "Not set";
 }
 
+/**
+ * Plan what a Test button must do before it can test: the connection test
+ * resolves credentials from saved settings on the server, so any pending
+ * form change (a typed value or a clear flag) must be saved first, or the
+ * token the user just typed never reaches the API. `shouldSave` is true
+ * exactly when the payload is valid and non-empty; an invalid form never
+ * saves and never tests. Pure — property-tested by pages.test.ts (CP23).
+ */
+export function planTestSequence(form = {}, options = {}) {
+  const result = buildSettingsPayload(form, options);
+  const shouldSave = result.ok && Object.keys(result.payload).length > 0;
+  return { ok: result.ok, payload: result.payload, errors: result.errors, shouldSave };
+}
+
 // ---- Theme helpers ---------------------------------------------------------
 
 const THEME_STORAGE_KEY = "pandora-theme";
@@ -369,6 +383,7 @@ export function createSettingsPage({ signal } = {}) {
     }
 
     function createTestButton(service, diagnostics) {
+      diagnostics.dataset.service = service;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "btn settings-test";
@@ -376,43 +391,107 @@ export function createSettingsPage({ signal } = {}) {
       const label = service === "tmdb" ? "Test TMDB" : "Test qBittorrent";
       button.textContent = label;
 
-      button.addEventListener("click", async () => {
-        if (destroyed || button.disabled) return;
-        haptic(6);
-        button.disabled = true;
-        button.setAttribute("aria-busy", "true");
-        button.textContent = "Testing…";
-        diagnostics.hidden = false;
-        diagnostics.className = "settings-diagnostics is-pending";
-        diagnostics.replaceChildren();
+      // render() rebuilds the form after a save, so always resolve the
+      // current button, panel and Save button from the live section.
+      const currentTestButton = () =>
+        section.querySelector(`.settings-test[data-service="${service}"]`);
+      const currentPanel = () =>
+        section.querySelector(`.settings-diagnostics[data-service="${service}"]`);
+      const currentSaveButton = () =>
+        section.querySelector(".settings-save");
+
+      function showPending(panel) {
+        panel.hidden = false;
+        panel.className = "settings-diagnostics is-pending";
+        panel.replaceChildren();
         const pending = document.createElement("p");
         pending.className = "settings-diagnostics__message";
         pending.textContent = "Testing connection…";
-        diagnostics.append(pending);
-        try {
-          const result = await api.testService(service, {
-            signal: signal ?? undefined,
-          });
-          if (destroyed) return;
-          renderDiagnostics(diagnostics, {
-            ok: result?.ok === true,
-            message: result?.message || "Connection OK",
-            lines: Array.isArray(result?.diagnostics) ? result.diagnostics : [],
-          });
+        panel.append(pending);
+      }
+
+      function setBusy(btn, busy, text) {
+        if (!btn) return;
+        btn.disabled = busy;
+        if (busy) {
+          btn.setAttribute("aria-busy", "true");
+          if (text) btn.textContent = text;
+        } else {
+          btn.removeAttribute("aria-busy");
+          btn.textContent = text ?? label;
+        }
+      }
+
+      button.addEventListener("click", async () => {
+        if (destroyed || button.disabled || saving) return;
+        haptic(6);
+        clearErrors();
+
+        // The test resolves credentials from saved settings, so pending
+        // form changes must be saved first (R8.3): the token the user just
+        // typed has to reach the server before the test can use it.
+        const plan = planTestSequence(collectFormValues(), {
+          clear: clearFlagsFromPendingClear(),
+        });
+        if (!plan.ok) {
+          applyFieldErrors(plan.errors);
           haptic(8);
+          return;
+        }
+
+        saving = true;
+        setBusy(currentTestButton(), true, plan.shouldSave ? "Saving…" : "Testing…");
+        try {
+          if (plan.shouldSave) {
+            const updated = await api.saveSettings(plan.payload, {
+              signal: signal ?? undefined,
+            });
+            if (destroyed) return;
+            if (updated && typeof updated === "object") view = updated;
+            pendingClear.clear();
+            render();
+            // render() replaced the form; aim the rest of the flow at the
+            // fresh button/panel and keep the Save button busy while testing.
+            setBusy(currentTestButton(), true, "Testing…");
+            setBusy(currentSaveButton(), true, "Save");
+            showToast("Settings saved", { type: "success" });
+          }
+          const panel = currentPanel() ?? diagnostics;
+          showPending(panel);
+          try {
+            const result = await api.testService(service, {
+              signal: signal ?? undefined,
+            });
+            if (destroyed) return;
+            renderDiagnostics(panel, {
+              ok: result?.ok === true,
+              message: result?.message || "Connection OK",
+              lines: Array.isArray(result?.diagnostics) ? result.diagnostics : [],
+            });
+            haptic(8);
+          } catch (err) {
+            if (destroyed || isAbort(err)) return;
+            renderDiagnostics(panel, {
+              ok: false,
+              message: err?.message || "Connection test failed",
+              lines:
+                err?.code && err.code !== "unknown" ? [`Code: ${err.code}`] : [],
+            });
+            haptic(8);
+          }
         } catch (err) {
           if (destroyed || isAbort(err)) return;
-          renderDiagnostics(diagnostics, {
-            ok: false,
-            message: err?.message || "Connection test failed",
-            lines:
-              err?.code && err.code !== "unknown" ? [`Code: ${err.code}`] : [],
-          });
+          showToast(err?.message || "Could not save settings", { type: "error" });
           haptic(8);
         } finally {
-          button.disabled = false;
-          button.removeAttribute("aria-busy");
-          button.textContent = label;
+          saving = false;
+          setBusy(currentTestButton(), false);
+          const saveBtn = currentSaveButton();
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.removeAttribute("aria-busy");
+            saveBtn.textContent = "Save";
+          }
         }
       });
 
@@ -563,9 +642,7 @@ export function createSettingsPage({ signal } = {}) {
       if (input) input.setAttribute("aria-invalid", "true");
     }
 
-    async function save() {
-      if (destroyed || saving) return;
-      clearErrors();
+    function collectFormValues() {
       const values = {};
       for (const field of SETTINGS_FIELDS) {
         const input = form.elements.namedItem(field);
@@ -574,21 +651,38 @@ export function createSettingsPage({ signal } = {}) {
             ? input.value
             : "";
       }
+      return values;
+    }
+
+    function clearFlagsFromPendingClear() {
       const clearFlags = {};
       for (const field of pendingClear) clearFlags[field] = true;
-      const result = buildSettingsPayload(values, { clear: clearFlags });
-      if (!result.ok) {
-        let firstField = null;
-        for (const [field, message] of Object.entries(result.errors)) {
-          setFieldError(field, message);
-          if (!firstField) firstField = field;
-        }
+      return clearFlags;
+    }
+
+    function applyFieldErrors(errors) {
+      let firstField = null;
+      for (const [field, message] of Object.entries(errors ?? {})) {
+        setFieldError(field, message);
+        if (!firstField) firstField = field;
+      }
+      if (firstField) {
+        const input = form.elements.namedItem(firstField);
+        if (input && typeof input.focus === "function") input.focus();
+      }
+      return firstField;
+    }
+
+    async function save() {
+      if (destroyed || saving) return;
+      clearErrors();
+      const plan = planTestSequence(collectFormValues(), {
+        clear: clearFlagsFromPendingClear(),
+      });
+      if (!plan.ok) {
+        applyFieldErrors(plan.errors);
         haptic(8);
         showToast("Check the highlighted settings", { type: "error" });
-        if (firstField) {
-          const input = form.elements.namedItem(firstField);
-          if (input && typeof input.focus === "function") input.focus();
-        }
         return;
       }
 
@@ -597,7 +691,7 @@ export function createSettingsPage({ signal } = {}) {
       saveButton.setAttribute("aria-busy", "true");
       saveButton.textContent = "Saving…";
       try {
-        const updated = await api.saveSettings(result.payload, {
+        const updated = await api.saveSettings(plan.payload, {
           signal: signal ?? undefined,
         });
         if (destroyed) return;
