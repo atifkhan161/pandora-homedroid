@@ -67,10 +67,12 @@ Error shape: `{ "error": { "code": string, "message": string } }` with appropria
 | `public/js/router.js` | History router, route params, per-route mount/cleanup, scroll restore, transition direction |
 | `public/js/api.js` | `fetch` wrappers with unified error shape |
 | `public/js/list.js` | Infinite-scroll controller (IntersectionObserver sentinel, dedupe, cap, cache) |
+| `public/js/detail.js` | Pure detail/query/season/error-mapping helpers |
 | `public/js/format.js` | Bytes, runtime, dates, image URLs, prefill builder |
-| `public/js/components/*` | `tab-bar`, `app-header`, `bottom-sheet`, `segmented`, `chip-scroller`, `poster-card`, `poster-grid`, `transitions`, `haptics`, `toast`, `skeleton`, `app-shell`, `torrent-sheet` |
-| `public/js/pages/*` | `movies`, `tv`, `search`, `movie-detail`, `tv-detail`, `torrents`, `settings` |
-| `public/sw.js` | Versioned precache, runtime caching policies, offline fallback |
+| `public/js/components/*` | `tab-bar`, `app-header`, `bottom-sheet`, `segmented`, `chip-scroller`, `poster-card`, `poster-grid`, `transitions`, `haptics`, `toast`, `skeleton`, `empty-state`, `app-shell`, `torrent-sheet` |
+| `public/js/pages/*` | `browse`, `movies`, `tv`, `search`, `detail-page`, `movie-detail`, `tv-detail`, `torrents`, `settings` |
+| `public/js/pages/torrents.js` / `settings.js` | Pure helpers exported for tests: `TORRENT_FILTERS`, `classifyTorrentState`, `filterTorrents`, speed/progress/ETA formatters; `SETTINGS_FIELDS`, `validateQbtUrl`, `buildSettingsPayload`, `sourceLabel` |
+| `public/sw.js` | Versioned precache (all app-shell modules), runtime caching policies, offline fallback |
 | `scripts/build.ts` | Vendor Basecoat assets |
 | `scripts/gen-icons.ts` | Generate PWA icons |
 
@@ -94,8 +96,8 @@ Error shape: `{ "error": { "code": string, "message": string } }` with appropria
 - **Property tests first** in `tests/property/` using `fast-check` (`fc.assert(fc.property(...))`), one test named per correctness property below, tied to its requirement IDs.
 - **Example tests** for concrete business cases and every bug found during implementation.
 - **Stubbed `fetch`** for all upstream calls — no live credentials in tests.
-- **Static checks:** `bun test`, `bun run typecheck`, JS syntax check for `public/js/**/*.js`, `bun run build` asset check.
-- **Browser verification (Task 9):** real Chrome via Interceptor with device emulation, mobile first (390×844 primary, 360×800, 430×932), then 768/1280; zero console errors; target-size and input-font measurements; reduced-motion and offline checks.
+- **Static checks:** `bun test`, `bun run typecheck`, JS syntax check for `public/js/**/*.js`, `bun run build` asset check; `tests/property/pwa.test.ts` asserts `public/sw.js` `APP_SHELL` covers every `public/js/**/*.js` module and shell asset.
+- **Browser verification:** real Chrome with device emulation, mobile first (390×844 primary, 360×800, 430×932), then 768/1280; zero console errors; target-size and input-font measurements; reduced-motion, offline and View Transitions fallback checks. The final pass ran real Chrome 159 over CDP because the Interceptor CLI was not installed in the environment.
 
 ## 5. Correctness properties
 

@@ -2,7 +2,7 @@
 
 A basic installable PWA that browses movies and TV shows from TMDB, finds torrents through qBittorrent's search engine, and sends them to qBittorrent for download. Built **mobile-screen-first with a native-app feel** in **vanilla JavaScript with Basecoat (the shadcn/ui look for plain HTML)**, and deployed with **Homedroid's basic deployment engine** (Git deployment, Bun runtime).
 
-Status: **Tasks 1–9 complete — scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement and full verification; Task 10 (final docs) pending.** Port **8790** confirmed.
+Status: **All 10 tasks complete** — the app is built, verified, and documented: scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement + final docs. Port **8790** confirmed.
 
 📚 **Research notes:** [`RESEARCH.md`](./RESEARCH.md) — every source, URL, and finding behind this plan.
 
@@ -282,7 +282,7 @@ Basecoat supplies the **shadcn/ui look, tokens, and accessible primitives** (`bu
    - **Build command:** `bun run build` (copies Basecoat assets from `node_modules` into `public/vendor`)
    - **Start command:** `bun run start` → `bun server/index.ts` (listens on `$PORT`/`$HOST`)
    - **Environment (optional):** `QBT_URL=http://127.0.0.1:8081`, `QBT_USERNAME=admin`, `QBT_PASSWORD=<module-card password>`, `TMDB_API_KEY=<key>` — or leave empty and use the in-app Settings panel (persisted outside the checkout).
-3. **`.homedroid/pipeline.json`** (committed): steps run before each new version starts — `bun test` (offline unit tests with stubbed fetch) and a small smoke import check. A failing step stops the deploy and keeps the old version running.
+3. **`.homedroid/pipeline.json`** (committed): the `test` step runs `bun test` (offline unit/property tests with stubbed fetch) before each new version starts. A failing step stops the deploy and keeps the old version running.
 4. **Redeploys:** auto-deploy polls the branch every 5 minutes; "Redeploy" button in the dashboard; optional deploy hook from CI (`POST /hooks/deploy/pandora?wait=1` with `Authorization: Bearer <token>`) or GitHub webhook (needs public reachability).
 5. **Homedroid qBittorrent module prerequisites** (documented in README + surfaced in the app's qBittorrent diagnostics):
    - Install and start the **qBittorrent** module; open its card → copy the generated Web UI password; set `QBT_USERNAME=admin` + that password in Settings (or deployment env).
@@ -337,7 +337,7 @@ pandora-homedroid/
 7. **Detail pages + Torrent bottom sheet (mobile)** — full-bleed backdrop, sticky "Find Torrents" CTA, metadata, seasons, cast scroller; sheet opens with drag handle, prefilled search, results list, download button states, all error/empty states; shared-element poster → detail transition. ✅ Against mock qBittorrent stub every sheet state renders; swipe-down/backdrop/Escape close works.
 8. **Torrents + Settings pages (mobile)** — live torrent cards (3 s polling), speed stat cards, segmented filter, pause/resume 44 px buttons, plugin diagnostics/install helper; grouped-card settings with Test/Save/Clear and source badges. ✅ Against stubs, torrent states/plugins/speeds render, the plugin card shows the qBittorrent version, and Settings shows source badges without exposing stored secrets.
 9. **Tablet/desktop enhancement + polish** — ≥768 px poster grid / optional rail; skeletons, toasts, reduced-motion, a11y focus checks; `bun test`, `tsc --noEmit`, production run on `PORT=8790`; real Chrome: mobile emulation first (360×800, 390×844, 430×932), then tablet/desktop (768, 1280); live-API check when keys are entered. ✅ 143 tests pass; 3/4/5-column grid at 768/1024/1280, 84 px left rail replacing the bottom bar, centered 1120 px content (780 px Settings), zero console errors at all five widths, 44 px targets and 16 px inputs enforced, sheets drag/Escape close, reduced-motion + View Transitions fallback + offline reload verified; `PORT=8790 bun run start` serves `/`, `/api/health`, SPA fallback, static assets and 404/503 JSON errors.
-10. **README + deployment doc** — local dev, Homedroid deployment settings (port, env, pipeline, hooks), qBittorrent module setup (credentials, Python + search plugins), HTTPS/PWA-install note, mobile/native design notes.
+10. **README + deployment doc** — local dev, Homedroid deployment settings (port, env, pipeline, hooks), qBittorrent module setup (credentials, Python + search plugins), HTTPS/PWA-install note, mobile/native design notes. ✅ README, AGENTS, design/requirements and tasks synced with shipped files/commands/API; deploy notes cover port 8790, Bun 1.3.0, `bun.lock` detection, pipeline, env vars, hooks/webhooks, qBittorrent module (`admin` password, Python + plugins, `LocalHostAuth=true`) and HTTPS install; screenshots in `docs/screenshots/`. Also fixed `public/sw.js` `APP_SHELL` to precache every JS module (v2) with a regression test (`tests/property/pwa.test.ts`).
 
 ---
 

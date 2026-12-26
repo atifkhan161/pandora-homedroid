@@ -2,9 +2,9 @@
 
 A basic installable PWA that browses **movies and TV shows** from TMDB, searches torrents through **qBittorrent's search engine**, and sends results to qBittorrent for download. Built **mobile-screen-first with a native-app feel** using **vanilla JavaScript + Basecoat** (the shadcn/ui look for plain HTML) and deployed with **Homedroid's deployment engine** on an Android phone.
 
-> **Status:** Tasks 1–9 complete (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement and verification); Task 10 (final docs) pending. The plan, research, testable contract and task queue are all in [`docs/`](./docs): [`PLAN.md`](./docs/PLAN.md), [`RESEARCH.md`](./docs/RESEARCH.md), [`requirements.md`](./docs/requirements.md), [`design.md`](./docs/design.md), and [`tasks.md`](./docs/tasks.md).
+> **Status:** All 10 tasks complete — the app is built and verified end to end (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement + verification + docs). The plan, research, testable contract and task queue are all in [`docs/`](./docs): [`PLAN.md`](./docs/PLAN.md), [`RESEARCH.md`](./docs/RESEARCH.md), [`requirements.md`](./docs/requirements.md), [`design.md`](./docs/design.md), and [`tasks.md`](./docs/tasks.md).
 
-## Features (planned)
+## Features
 
 - **Movies & TV sections** with TMDB list filters and infinite scroll:
   - Movies: Trending (day/week), Popular, Top Rated, Now Playing, Upcoming, Discover (genre, year, min rating, sort).
@@ -12,16 +12,17 @@ A basic installable PWA that browses **movies and TV shows** from TMDB, searches
 - **Search** movies and TV shows via TMDB.
 - **Detail pages** with backdrop, poster, metadata, genres, cast, and TV season selector.
 - **Find Torrents** bottom sheet: prefilled with `Title Year` (movies) or `Title S01N` (TV), runs a qBittorrent search, filters results server-side by title, ranks by year/season match and seeders, and downloads with one tap.
-- **Torrents page**: live torrent list, download/upload speeds, progress, filter by state, pause/resume, plugin diagnostics and search-plugin install helper.
-- **Settings panel**: TMDB credential (v3 key or v4 token), qBittorrent URL + API key or username/password, connection tests, masked source badges; secrets stay on the server.
-- **Native-feeling mobile PWA**: bottom tab bar, large-title collapsing header, bottom sheets with drag/snap, safe-area aware, system fonts, 44 px touch targets, View Transitions with fallback, offline app shell, hand-written service worker.
+- **Torrents page**: live torrent list (polls every 3 s while visible), download/upload speeds, progress, state filter, pause/resume, plugin diagnostics and search-plugin install helper.
+- **Settings panel**: TMDB credential (v3 key or v4 token), qBittorrent URL + API key or username/password, connection tests with inline diagnostics, masked source badges (`Saved` / `Environment` / `Not set`), dark/light theme override; secrets stay on the server.
+- **Native-feeling mobile PWA**: bottom tab bar, large-title collapsing header, bottom sheets with drag/snap, safe-area aware, system fonts, 44 px touch targets, 16 px inputs, View Transitions with fallback, offline app shell, hand-written service worker.
+- **Tablet/desktop enhancement** (≥ 768 px): left rail replaces the bottom tab bar, 3/4/5-column poster grid at 768/1024/1280 px, 1120 px centered content (780 px Settings column); detail pages hide the rail and center full-width content.
 
 ## Tech stack
 
 | Layer | Choice |
 |---|---|
 | Frontend | Vanilla JS ES modules, no framework, no bundler |
-| UI | Basecoat CSS 1.5.2 (shadcn/ui look, vendored at build time) + small custom native-feel components |
+| UI | Basecoat CSS 1.5.2 (shadcn/ui look, vendored from `node_modules` into `public/vendor/basecoat/`) + small custom native-feel components |
 | Backend | TypeScript on Bun 1.3.0-compatible APIs (zero runtime deps) |
 | Persistence | `~/.config/pandora-homedroid/settings.json` (0600) or env vars |
 | Deployment | Homedroid Git deployment, Bun runtime, port `8790` |
@@ -43,7 +44,7 @@ Requires [Bun](https://bun.sh) 1.3+.
 git clone <your-repo-url> pandora-homedroid
 cd pandora-homedroid
 bun install
-bun run build     # vendors Basecoat CSS/JS into public/vendor/basecoat/
+bun run build     # refresh committed Basecoat CSS/JS in public/vendor/basecoat/
 bun run dev       # http://localhost:8787
 ```
 
@@ -58,11 +59,31 @@ Scripts:
 
 | Command | Description |
 |---|---|
-| `bun run dev` | Start the dev server on port 8787 |
-| `bun run build` | Copy Basecoat assets into `public/vendor/basecoat/` |
-| `bun run start` | Start the server (`bun server/index.ts`) |
-| `bun test` | Run unit tests (stubbed fetch, no live creds) |
-| `bun run typecheck` | `bunx tsc --noEmit` |
+| `bun run dev` | Start the server on `127.0.0.1:8787` (same as `start`, no watcher) |
+| `bun run build` | Copy Basecoat CSS/JS from `node_modules` into `public/vendor/basecoat/` (assets are committed; re-run after dependency changes) |
+| `bun run start` | Start the server (`bun server/index.ts`); honors `HOST`/`PORT` |
+| `bun test` | Run all tests in `tests/property/` (fast-check properties + unit/regression checks; stubbed `fetch`, no live creds) |
+| `bun run typecheck` | `bunx tsc --noEmit` for `server/`, `scripts/`, `tests/` |
+| `PORT=8790 bun run start` | Production-style run on the Homedroid port |
+
+Environment variables (all optional; saved Settings values take precedence over env):
+
+| Variable | Purpose |
+|---|---|
+| `HOST`, `PORT` | Listen address (defaults `127.0.0.1`, `8787`; Homedroid sets `0.0.0.0` and `8790`) |
+| `PANDORA_DATA_DIR` | Directory for `settings.json` (default `~/.config/pandora-homedroid/settings.json`) |
+| `TMDB_API_KEY` | TMDB v3 API key or v4 Read Access Token |
+| `QBT_URL` | qBittorrent Web UI base URL (default `http://127.0.0.1:8081`) |
+| `QBT_API_KEY` | qBittorrent API key (server ≥ 5.2) |
+| `QBT_USERNAME`, `QBT_PASSWORD` | qBittorrent Web UI login (`admin` + module-card password on Homedroid) |
+
+Backend API (all same-origin under `/api/*`; the browser never calls TMDB/qBittorrent directly):
+
+- `GET /api/health` → `{ ok: true }`
+- `GET /api/settings`, `PUT /api/settings` (secrets masked; empty secret keeps, explicit clear removes), `POST /api/settings/test`
+- `GET /api/tmdb/movies/:filter`, `/api/tmdb/tv/:filter`, `/api/tmdb/search`, `/api/tmdb/movie/:id`, `/api/tmdb/tv/:id`, `/api/tmdb/genres/:type`
+- `POST /api/qbt/search`, `POST /api/qbt/download`, `GET /api/qbt/torrents`, `POST /api/qbt/torrents/:hash/:action`, `GET /api/qbt/plugins`, `POST /api/qbt/plugins/install`
+- Unknown `/api/*` → JSON 404; other extension-less GET paths → SPA `index.html`.
 
 ## Deploying to Homedroid
 
@@ -86,6 +107,30 @@ Pandora is designed for [Homedroid](https://github.com/sudiptacmd/homedroid) (`s
 - **qBittorrent module:** Homedroid's bundled qBittorrent runs on port **8081** with Web UI user `admin` and a generated password shown on the module card (`/var/lib/qbittorrent/.homedroid-webui`). `WebUI\LocalHostAuth=true` means the backend always authenticates. Downloads go to `/media/Downloads`.
 - **Search engine prerequisites:** qBittorrent's Search feature needs **Python** on the phone and installed **search plugins**, which the module does not ship by default. The app's Torrents page reports diagnostics and can install a plugin from a URL; install Python in the Homedroid Alpine environment and at least one search plugin (qBittorrent Web UI → Search → Search plugins) before searching.
 - **PWA install / service worker:** requires **HTTPS or localhost**. On plain LAN HTTP (`http://<phone-ip>:8790`) the app works in the browser but is not installable; use a Homedroid verified domain, Cloudflare Tunnel, or Tailscale HTTPS for full PWA installation.
+- **Deploy hooks / webhooks:** from CI call `POST /hooks/deploy/pandora?wait=1` with `Authorization: Bearer <deploy token>`; GitHub push webhook is `POST /hooks/github/<id>` with `X-Hub-Signature-256` (needs public reachability). Auto-deploy polls the branch every 5 minutes.
+
+## Verification
+
+Evidence from the final verification pass (local stub TMDB + stub qBittorrent, no live credentials):
+
+- `bun test` → **144 passing** tests across 10 files (fast-check properties + regression checks, including `tests/property/pwa.test.ts` asserting the service worker precache lists every `public/js/**/*.js` module and shell asset); `bun run typecheck` clean; every `public/js/**/*.js` passes `bun build --no-bundle` syntax check; `bun run build` emits `public/vendor/basecoat/{basecoat.css,all.min.js}`.
+- Real Chrome 159 (`google-chrome-stable`) at **390×844, 360×800, 430×932** (touch/mobile emulation) then **768×1024 and 1280×900** against stub TMDB + stub qBittorrent: every screen screenshotted; zero console errors and zero failed requests; no horizontal overflow; every reported interactive target ≥ 44×44 px; every input ≥ 16 px; bottom sheets drag-dismiss and Escape-close; Discover/Details/Torrents/Settings flows; settings Save persists outside the checkout and secrets never appear in the DOM; keyboard operation for tab bar and segmented controls; reduced-motion neutralizes transitions; View Transitions fallback navigates; offline reload serves the cached shell with the offline banner. (The Interceptor CLI is not installed in this environment, so real Chrome was driven over CDP with equivalent device emulation and screenshots.)
+- Service worker fresh-install check: 40 shell entries precached including all page modules; navigating cold to `/settings` while offline renders the shell, offline banner and settings error state.
+- Production-style run: `PORT=8790 bun run start` serves `/` and SPA routes (`/movies/popular`) as HTML, `/api/health` as `{"ok":true}`, static assets/`/sw.js`/manifest with 200, unknown `/api/*` as JSON 404, and unconfigured TMDB/qBittorrent routes as actionable 503 JSON errors.
+- Live-service checks (real TMDB key, real qBittorrent credentials) and an actual Homedroid deployment are still pending credentials/host access.
+
+## Screenshots
+
+Captured against the local stub servers (placeholder poster art; real TMDB images replace them at runtime):
+
+| Mobile 390×844 | |
+|---|---|
+| ![Movies list](docs/screenshots/mobile-movies-390.png) | ![Torrent search sheet](docs/screenshots/mobile-torrent-sheet-390.png) |
+| ![Settings with inline diagnostics](docs/screenshots/mobile-settings-tested-390.png) | |
+
+| Desktop 1280×900 | |
+|---|---|
+| ![Movies grid with left rail](docs/screenshots/desktop-movies-1280.png) | ![Movie detail page](docs/screenshots/desktop-detail-1280.png) |
 
 ## Security
 

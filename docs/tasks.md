@@ -12,7 +12,7 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
 6. Run `bun test` (plus typecheck/lint/build where defined).
 7. Mark the task `[x]` only after all checks pass.
 
-> Status: **Tasks 1–9 complete; Task 10 not started.**
+> Status: **All 10 tasks complete.**
 
 ---
 
@@ -170,8 +170,8 @@ Make the repo a runnable, deployable project: a basic HTML page served by a Bun 
 
 ## Task 10 — Final docs + deploy notes
 
-- [ ] **10. Sync README / AGENTS / docs with the shipped app**
+- [x] **10. Sync README / AGENTS / docs with the shipped app**
   - _Requirements:_ R10.1; `PLAN.md` §8, §10 step 10
-  - [ ] 10.1 Update `README.md` with actual commands/behaviour, Homedroid deployment values (port 8790, build/start, pipeline, env vars, hooks), qBittorrent module prerequisites (admin password, Python + search plugins, `LocalHostAuth`), HTTPS/PWA install note, and screenshots if captured.
-  - [ ] 10.2 Update `AGENTS.md`, `docs/requirements.md`, `docs/design.md`, and `docs/PLAN.md` if any file names, scripts, or constraints changed during implementation.
-  - [ ] 10.3 Mark `[x]`.
+  - [x] 10.1 Update `README.md` with actual commands/behaviour, Homedroid deployment values (port 8790, build/start, pipeline, env vars, hooks), qBittorrent module prerequisites (admin password, Python + search plugins, `LocalHostAuth`), HTTPS/PWA install note, verification evidence, API routes, env table, and screenshots in `docs/screenshots/`.
+  - [x] 10.2 Update `AGENTS.md`, `docs/requirements.md`, `docs/design.md`, and `docs/PLAN.md` if any file names, scripts, or constraints changed during implementation — synced actual repository layout, module list, tests, commands, verification method, and pipeline contents.
+  - [x] 10.3 Mark `[x]`.
