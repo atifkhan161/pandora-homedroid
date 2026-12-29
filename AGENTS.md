@@ -6,7 +6,7 @@ Guide for coding agents working in this repository. Read [`docs/PLAN.md`](./docs
 
 **Pandora HomeDroid** is an installable PWA that browses movies and TV shows from TMDB, searches torrents through qBittorrent's search engine, and sends results to qBittorrent for download. It is built **mobile-screen-first with a native-app feel** for a personal home server running **Homedroid** (`https://github.com/sudiptacmd/homedroid`) on an Android phone.
 
-Current status: **All 10 original tasks complete plus Watchlist** (`.kiro/specs/watchlist/`: requirements R1–R6, design CP27–CP32) **and Native UX Polish** (`.kiro/specs/native-ux-polish/`: requirements R1–R8, design CP34–CP42, `public/js/ux.js`, `pandora-v12`). `docs/PLAN.md` holds scope, architecture, routes, and verified API facts; `docs/requirements.md`, `docs/design.md`, and `docs/tasks.md` hold the original testable contract and ordered task queue.
+Current status: **All 10 original tasks complete plus Watchlist** (`.kiro/specs/watchlist/`: R1–R6, CP27–CP32), **Native UX Polish** (`.kiro/specs/native-ux-polish/`: R1–R8, CP34–CP42), **and Full Torrent Control + Richer Discovery + Smart Fallback** (`.kiro/specs/torrents-discovery-controls/`: R1–R13, CP43–CP57, `pandora-v14`). `docs/PLAN.md` holds scope, architecture, routes, and verified API facts; `docs/requirements.md`, `docs/design.md`, and `docs/tasks.md` hold the original testable contract and ordered task queue.
 
 ## Non-negotiable constraints
 
@@ -26,8 +26,9 @@ Current status: **All 10 original tasks complete plus Watchlist** (`.kiro/specs/
 ```
 ├── README.md  AGENTS.md
 ├── .kiro/specs/
-│   ├── watchlist/                ← requirements.md, design.md, tasks.md
-│   └── native-ux-polish/         ← requirements.md, design.md, tasks.md
+│   ├── watchlist/                  ← requirements.md, design.md, tasks.md
+│   ├── native-ux-polish/           ← requirements.md, design.md, tasks.md
+│   └── torrents-discovery-controls/ ← requirements.md, design.md, tasks.md
 ├── docs/  PLAN.md  RESEARCH.md  requirements.md  design.md  tasks.md  screenshots/   ← spec + kiro-wf queue
 ├── package.json  bun.lock  tsconfig.json
 ├── .homedroid/pipeline.json      ← runs `bun test` before each deploy

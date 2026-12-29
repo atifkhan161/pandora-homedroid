@@ -56,13 +56,13 @@
     - _Requirements: 8.2_
     - _Properties: CP51_
 
-- [ ] 6. Verify all checks, real-browser flows, and sync documentation
+- [x] 6. Verify all checks, real-browser flows, and sync documentation
   - [x] 6.1 Run `bun test`, `bun run typecheck`, JS syntax checks for every `public/js/**/*.js`, and `bun run build`.
     - _Requirements: 8.4_
     - _Properties: CP43, CP44, CP45, CP46, CP47, CP48, CP49, CP50, CP51_
-  - [ ] 6.2 Verify in real Chrome via `ego-browser` against local stubs at 390×844, 360×800, 430×932, 768, and 1280 px: delete confirm, torrent detail sheet/file toggles/copy magnet, direct magnet add, Pause/Resume All, Turtle Mode, quality/size filter pills, smart fallback (offer + auto once), trailer sheet, IMDb/TMDB links, recommendations carousel, TV episode `S01E03` search, `/person/:id`, ≥ 44×44 targets, ≥ 16 px inputs, five-tab bar intact, reduced motion, and zero console errors.
+  - [x] 6.2 Verify in real Chrome via `ego-browser` against local stubs at 390×844, 360×800, 430×932, 768, and 1280 px: delete confirm, torrent detail sheet/file toggles/copy magnet, direct magnet add, Pause/Resume All, Turtle Mode, quality/size filter pills, smart fallback (offer + auto once), trailer sheet, IMDb/TMDB links, recommendations carousel, TV episode `S01E03` search, `/person/:id`, ≥ 44×44 targets, ≥ 16 px inputs, five-tab bar intact, reduced motion, and zero console errors.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 2.5, 3.1, 3.2, 3.3, 3.4, 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 6.1, 6.2, 6.3, 6.4, 6.5, 7.1, 7.2, 7.3, 7.4, 7.5, 8.3, 8.5_
-  - [ ] 6.3 Update `README.md`, `AGENTS.md`, and `docs/PLAN.md` with the new API routes, modules, `/person/:id`, and `pandora-v13` cache version, then mark tasks `[x]` only after all evidence passes.
+  - [x] 6.3 Update `README.md`, `AGENTS.md`, and `docs/PLAN.md` with the new API routes, modules, `/person/:id`, and `pandora-v13` cache version, then mark tasks `[x]` only after all evidence passes.
     - _Requirements: 8.6_
 
 - [x] 7. Add "Where to Watch" providers, Movie Collections, and Power Discover filters (`CP52`, `CP53`, `CP54`)
@@ -87,11 +87,11 @@
     - _Requirements: 13.5_
     - _Properties: CP57_
 
-- [ ] 9. Verify Smarter Discovery & Filtering additions and sync docs
-  - [ ] 9.1 Run `bun test`, `bun run typecheck`, JS syntax checks for every `public/js/**/*.js`, and `bun run build`; verify `CP52`–`CP57` and all prior suites pass.
+- [x] 9. Verify Smarter Discovery & Filtering additions and sync docs
+  - [x] 9.1 Run `bun test`, `bun run typecheck`, JS syntax checks for every `public/js/**/*.js`, and `bun run build`; verify `CP52`–`CP57` and all prior suites pass.
     - _Requirements: 8.4, 13.5_
     - _Properties: CP52, CP53, CP54, CP55, CP56, CP57_
-  - [ ] 9.2 Verify in real Chrome via `ego-browser` across 390×844, 360×800, 430×932, 768, and 1280 px: watch-provider chips + Settings region, `/collection/:id` franchise view, Power Discover filters, Surprise Me quick-pick sheet, `/calendar` upcoming Watchlist releases (incl. empty and partial-error states), ≥ 44×44 px targets, ≥ 16 px inputs, five-tab bar intact, and zero console errors.
+  - [x] 9.2 Verify in real Chrome via `ego-browser` across 390×844, 360×800, 430×932, 768, and 1280 px: watch-provider chips + Settings region, `/collection/:id` franchise view, Power Discover filters, Surprise Me quick-pick sheet, `/calendar` upcoming Watchlist releases (incl. empty and partial-error states), ≥ 44×44 px targets, ≥ 16 px inputs, five-tab bar intact, and zero console errors.
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 10.1, 10.2, 10.3, 11.1, 11.2, 11.3, 12.1, 12.2, 12.3, 13.1, 13.2, 13.3, 13.4, 13.5_
-  - [ ] 9.3 Sync `README.md`, `AGENTS.md`, and `docs/PLAN.md` with the Smarter Discovery routes, modules, and cache version, then mark tasks `[x]` only after all evidence passes.
+  - [x] 9.3 Sync `README.md`, `AGENTS.md`, and `docs/PLAN.md` with the Smarter Discovery routes, modules, and cache version, then mark tasks `[x]` only after all evidence passes.
     - _Requirements: 8.6, 13.5_
