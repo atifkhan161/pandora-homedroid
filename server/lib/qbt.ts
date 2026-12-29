@@ -94,12 +94,64 @@ export interface QbtTorrent {
   dlspeed: number;
   upspeed: number;
   eta: number;
+  ratio: number;
+  savePath: string;
+  magnetUri: string;
+  addedOn: number | null;
+  tracker: string;
+}
+
+export interface QbtTorrentFile {
+  index: number;
+  name: string;
+  size: number;
+  progress: number;
+  priority: number;
 }
 
 export interface QbtTransferInfo {
   downloadSpeed: number;
   uploadSpeed: number;
   freeSpace: number | null;
+  altSpeedEnabled: boolean;
+}
+
+export function validateTorrentAddUrl(raw: unknown): string {
+  if (typeof raw !== "string") {
+    throw new ValidationError("Torrent URL must be a string");
+  }
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    throw new ValidationError("Torrent URL or magnet link is required");
+  }
+  if (trimmed.length > 4096) {
+    throw new ValidationError("Torrent URL must be 4096 characters or fewer");
+  }
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+    throw new ValidationError("Torrent URL must not contain control characters");
+  }
+  if (trimmed.toLowerCase().startsWith("magnet:")) {
+    if (!/^magnet:\?/i.test(trimmed)) {
+      throw new ValidationError("Magnet link must start with magnet:?");
+    }
+    if (!/[?&]xt=urn:(btih|btmh):[A-Za-z0-9]{16,}/i.test(trimmed)) {
+      throw new ValidationError("Magnet link must include a valid btih or btmh info hash");
+    }
+    return trimmed;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ValidationError("Enter a valid magnet link or http(s) torrent URL");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new ValidationError("Only magnet:, http://, and https:// links are allowed");
+  }
+  if (!parsed.hostname) {
+    throw new ValidationError("Torrent URL must include a host");
+  }
+  return trimmed;
 }
 
 export interface QbtDownloadResult {
@@ -689,6 +741,11 @@ export class QbtClient {
     const torrents: QbtTorrent[] = [];
     for (const item of data) {
       if (!isRecord(item)) continue;
+      const addedRaw = item.added_on;
+      const addedOn =
+        typeof addedRaw === "number" && Number.isFinite(addedRaw) && addedRaw > 0
+          ? Math.trunc(addedRaw)
+          : null;
       torrents.push({
         hash: typeof item.hash === "string" ? item.hash : "",
         name: typeof item.name === "string" ? item.name : "",
@@ -700,17 +757,55 @@ export class QbtClient {
         dlspeed: toNonNegInt(item.dlspeed),
         upspeed: toNonNegInt(item.upspeed),
         eta: toNonNegInt(item.eta),
+        ratio: Math.max(0, toFiniteNumber(item.ratio)),
+        savePath: typeof item.save_path === "string" ? item.save_path : "",
+        magnetUri: typeof item.magnet_uri === "string" ? item.magnet_uri : "",
+        addedOn,
+        tracker: typeof item.tracker === "string" ? item.tracker : "",
       });
     }
     return torrents;
   }
 
-  async transferInfo(): Promise<QbtTransferInfo> {
+  async getAltSpeedMode(): Promise<boolean> {
+    try {
+      const res = await this.sendRequest(
+        "/api/v2/transfer/speedLimitsMode",
+        { method: "GET" },
+        true,
+      );
+      if (!res.ok) return false;
+      const text = (await res.text()).trim();
+      return text === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  async setAltSpeedMode(enabled: boolean): Promise<boolean> {
+    const target = Boolean(enabled);
+    const current = await this.getAltSpeedMode();
+    if (current === target) return target;
     const res = await this.sendRequest(
-      "/api/v2/transfer/info",
-      { method: "GET" },
+      "/api/v2/transfer/toggleSpeedLimitsMode",
+      { method: "POST" },
       true,
     );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent returned HTTP ${res.status} toggling speed limits.`,
+        502,
+      );
+    }
+    return target;
+  }
+
+  async transferInfo(): Promise<QbtTransferInfo> {
+    const [res, altSpeedEnabled] = await Promise.all([
+      this.sendRequest("/api/v2/transfer/info", { method: "GET" }, true),
+      this.getAltSpeedMode(),
+    ]);
     if (!res.ok) {
       throw new QbtError(
         "qbt_error",
@@ -729,6 +824,7 @@ export class QbtClient {
       downloadSpeed: toNonNegInt(obj.dl_info_speed),
       uploadSpeed: toNonNegInt(obj.up_info_speed),
       freeSpace,
+      altSpeedEnabled,
     };
   }
 
@@ -761,6 +857,161 @@ export class QbtClient {
 
   async resume(hash: string): Promise<void> {
     await this.torrentAction("/api/v2/torrents/start", hash);
+  }
+
+  async pauseAll(): Promise<void> {
+    const res = await this.sendRequest(
+      "/api/v2/torrents/stop",
+      { method: "POST", form: { hashes: "all" } },
+      true,
+    );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent returned HTTP ${res.status} pausing all torrents.`,
+        502,
+      );
+    }
+  }
+
+  async resumeAll(): Promise<void> {
+    const res = await this.sendRequest(
+      "/api/v2/torrents/start",
+      { method: "POST", form: { hashes: "all" } },
+      true,
+    );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent returned HTTP ${res.status} resuming all torrents.`,
+        502,
+      );
+    }
+  }
+
+  async deleteTorrent(hash: string, deleteFiles = false): Promise<void> {
+    const validHash = this.validateHash(hash);
+    const res = await this.sendRequest(
+      "/api/v2/torrents/delete",
+      {
+        method: "POST",
+        form: { hashes: validHash, deleteFiles: deleteFiles ? "true" : "false" },
+      },
+      true,
+    );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent returned HTTP ${res.status} deleting the torrent.`,
+        502,
+      );
+    }
+  }
+
+  async torrentFiles(hash: string): Promise<QbtTorrentFile[]> {
+    const validHash = this.validateHash(hash);
+    const res = await this.sendRequest(
+      "/api/v2/torrents/files",
+      { method: "GET", query: { hash: validHash } },
+      true,
+    );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent returned HTTP ${res.status} loading torrent files.`,
+        502,
+      );
+    }
+    const data = await parseJson(res);
+    if (!Array.isArray(data)) {
+      throw new QbtError(
+        "qbt_error",
+        "qBittorrent returned an unexpected torrent files response.",
+        502,
+      );
+    }
+    const files: QbtTorrentFile[] = [];
+    for (let i = 0; i < data.length; i += 1) {
+      const item = data[i];
+      if (!isRecord(item)) continue;
+      const idx =
+        typeof item.index === "number" && Number.isInteger(item.index) && item.index >= 0
+          ? item.index
+          : i;
+      files.push({
+        index: idx,
+        name: typeof item.name === "string" ? item.name : `File ${idx}`,
+        size: toNonNegInt(item.size),
+        progress: Math.min(1, Math.max(0, toFiniteNumber(item.progress))),
+        priority: toNonNegInt(item.priority),
+      });
+    }
+    return files;
+  }
+
+  async setFilePriority(hash: string, ids: number[], priority: 0 | 1): Promise<void> {
+    const validHash = this.validateHash(hash);
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new ValidationError("ids must be a non-empty array of integers");
+    }
+    const cleanIds: number[] = [];
+    for (const id of ids) {
+      if (typeof id !== "number" || !Number.isInteger(id) || id < 0) {
+        throw new ValidationError("file ids must be non-negative integers");
+      }
+      if (!cleanIds.includes(id)) cleanIds.push(id);
+    }
+    if (priority !== 0 && priority !== 1) {
+      throw new ValidationError("priority must be 0 or 1");
+    }
+    const res = await this.sendRequest(
+      "/api/v2/torrents/filePrio",
+      {
+        method: "POST",
+        form: {
+          hash: validHash,
+          id: cleanIds.join("|"),
+          priority: String(priority),
+        },
+      },
+      true,
+    );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent returned HTTP ${res.status} updating file priority.`,
+        502,
+      );
+    }
+  }
+
+  async addTorrentUrl(
+    rawUrl: string,
+    opts: { category?: string; savePath?: string } = {},
+  ): Promise<void> {
+    const url = validateTorrentAddUrl(rawUrl);
+    const form: Record<string, string> = { urls: url };
+    if (typeof opts.category === "string" && opts.category.trim() !== "") {
+      form.category = opts.category.trim().slice(0, 100);
+    }
+    if (typeof opts.savePath === "string" && opts.savePath.trim() !== "") {
+      form.savepath = opts.savePath.trim().slice(0, 500);
+    }
+    const res = await this.sendRequest(
+      "/api/v2/torrents/add",
+      { method: "POST", form },
+      true,
+    );
+    if (!res.ok) {
+      throw new QbtError(
+        "qbt_error",
+        `qBittorrent rejected the torrent (HTTP ${res.status}).`,
+        502,
+      );
+    }
+    if (await responseTextFails(res)) {
+      throw new QbtError("qbt_error", "qBittorrent rejected the torrent.", 502);
+    }
   }
 
   async installPlugin(url: string): Promise<void> {

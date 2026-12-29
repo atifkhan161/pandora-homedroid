@@ -178,23 +178,125 @@ async function handleTorrents(ctx: QbtRouteContext): Promise<Response> {
   return jsonResponse({ torrents, transfer });
 }
 
+async function handleAdd(req: Request, ctx: QbtRouteContext): Promise<Response> {
+  const body = await readJsonObject(req);
+  if (typeof body.url !== "string") {
+    throw new ValidationError("url must be a string");
+  }
+  const category =
+    body.category === undefined || body.category === null
+      ? undefined
+      : typeof body.category === "string"
+        ? body.category
+        : (() => {
+            throw new ValidationError("category must be a string");
+          })();
+  const savePath =
+    body.savePath === undefined || body.savePath === null
+      ? undefined
+      : typeof body.savePath === "string"
+        ? body.savePath
+        : (() => {
+            throw new ValidationError("savePath must be a string");
+          })();
+  const client = makeClient(ctx);
+  await client.addTorrentUrl(body.url, { category, savePath });
+  return jsonResponse({ ok: true, message: "Added to qBittorrent" });
+}
+
+async function handleSpeedMode(req: Request, ctx: QbtRouteContext): Promise<Response> {
+  const body = await readJsonObject(req);
+  if (typeof body.enabled !== "boolean") {
+    throw new ValidationError("enabled must be a boolean");
+  }
+  const client = makeClient(ctx);
+  const enabled = await client.setAltSpeedMode(body.enabled);
+  return jsonResponse({ ok: true, enabled });
+}
+
 async function handleTorrentAction(
   hashRaw: string,
   actionRaw: string,
+  req: Request,
   ctx: QbtRouteContext,
 ): Promise<Response> {
   const hash = decodeSegment(hashRaw);
   const action = decodeSegment(actionRaw);
-  if (action !== "pause" && action !== "resume") {
+  const client = makeClient(ctx);
+
+  if (hash === "all") {
+    if (action === "pause") {
+      await client.pauseAll();
+      return jsonResponse({ ok: true, hash: "all", action });
+    }
+    if (action === "resume") {
+      await client.resumeAll();
+      return jsonResponse({ ok: true, hash: "all", action });
+    }
     throw new ValidationError('action must be "pause" or "resume"');
   }
-  const client = makeClient(ctx);
+
+  if (action === "delete") {
+    let deleteFiles = false;
+    const text = await req.text().catch(() => "");
+    if (text.trim() !== "") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new ValidationError("Request body must be valid JSON");
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new ValidationError("Request body must be a JSON object");
+      }
+      const rawFlag = (parsed as Record<string, unknown>).deleteFiles;
+      if (rawFlag !== undefined && typeof rawFlag !== "boolean") {
+        throw new ValidationError("deleteFiles must be a boolean");
+      }
+      deleteFiles = rawFlag === true;
+    }
+    await client.deleteTorrent(hash, deleteFiles);
+    return jsonResponse({ ok: true, hash, deleteFiles });
+  }
+
+  if (action === "file-priority") {
+    const body = await readJsonObject(req);
+    const ids = body.ids;
+    const priority = body.priority;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new ValidationError("ids must be a non-empty array of integers");
+    }
+    for (const id of ids) {
+      if (typeof id !== "number" || !Number.isInteger(id) || id < 0) {
+        throw new ValidationError("ids must contain non-negative integers");
+      }
+    }
+    if (priority !== 0 && priority !== 1) {
+      throw new ValidationError("priority must be 0 or 1");
+    }
+    await client.setFilePriority(hash, ids as number[], priority);
+    return jsonResponse({ ok: true, hash, ids, priority });
+  }
+
+  if (action !== "pause" && action !== "resume") {
+    throw new ValidationError('action must be "pause", "resume", "delete", or "file-priority"');
+  }
   if (action === "pause") {
     await client.pause(hash);
   } else {
     await client.resume(hash);
   }
   return jsonResponse({ ok: true, hash, action });
+}
+
+async function handleTorrentFiles(
+  hashRaw: string,
+  ctx: QbtRouteContext,
+): Promise<Response> {
+  const hash = decodeSegment(hashRaw);
+  const client = makeClient(ctx);
+  const files = await client.torrentFiles(hash);
+  return jsonResponse({ hash, files });
 }
 
 async function handlePlugins(ctx: QbtRouteContext): Promise<Response> {
@@ -259,6 +361,12 @@ export async function handleQbt(
         }
         return await handleDownload(req, ctx);
       }
+      if (resource === "add") {
+        if (method !== "POST") {
+          return errorResponse(405, "method_not_allowed", "Method not allowed");
+        }
+        return await handleAdd(req, ctx);
+      }
       if (resource === "torrents") {
         if (method !== "GET") {
           return errorResponse(405, "method_not_allowed", "Method not allowed");
@@ -283,6 +391,12 @@ export async function handleQbt(
         }
         return await handlePluginInstall(req, ctx);
       }
+      if (resource === "transfer" && second === "speed-mode") {
+        if (method !== "POST") {
+          return errorResponse(405, "method_not_allowed", "Method not allowed");
+        }
+        return await handleSpeedMode(req, ctx);
+      }
       return errorResponse(404, "not_found", "API route not found");
     }
 
@@ -291,10 +405,17 @@ export async function handleQbt(
       if (resource !== "torrents") {
         return errorResponse(404, "not_found", "API route not found");
       }
+      const action = decodeSegment(rawSegments[2]!);
+      if (action === "files") {
+        if (method !== "GET") {
+          return errorResponse(405, "method_not_allowed", "Method not allowed");
+        }
+        return await handleTorrentFiles(rawSegments[1]!, ctx);
+      }
       if (method !== "POST") {
         return errorResponse(405, "method_not_allowed", "Method not allowed");
       }
-      return await handleTorrentAction(rawSegments[1]!, rawSegments[2]!, ctx);
+      return await handleTorrentAction(rawSegments[1]!, rawSegments[2]!, req, ctx);
     }
 
     return errorResponse(404, "not_found", "API route not found");

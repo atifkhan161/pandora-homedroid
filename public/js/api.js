@@ -150,11 +150,31 @@ export const api = {
     apiPost("/api/qbt/search", payload, options),
   qbtDownload: (payload, options = {}) =>
     apiPost("/api/qbt/download", payload, options),
+  qbtAdd: (payload, options = {}) =>
+    apiPost("/api/qbt/add", payload, options),
   qbtTorrents: (options = {}) => apiGet("/api/qbt/torrents", options),
   qbtTorrentAction: (hash, action, options = {}) =>
     apiPost(
       `/api/qbt/torrents/${encodeURIComponent(String(hash))}/${encodeURIComponent(String(action))}`,
       undefined,
+      options,
+    ),
+  qbtBulkAction: (action, options = {}) =>
+    apiPost(`/api/qbt/torrents/all/${encodeURIComponent(String(action))}`, undefined, options),
+  qbtSetSpeedMode: (enabled, options = {}) =>
+    apiPost("/api/qbt/transfer/speed-mode", { enabled: Boolean(enabled) }, options),
+  qbtTorrentFiles: (hash, options = {}) =>
+    apiGet(`/api/qbt/torrents/${encodeURIComponent(String(hash))}/files`, options),
+  qbtSetFilePriority: (hash, ids, priority, options = {}) =>
+    apiPost(
+      `/api/qbt/torrents/${encodeURIComponent(String(hash))}/file-priority`,
+      { ids, priority },
+      options,
+    ),
+  qbtDeleteTorrent: (hash, deleteFiles = false, options = {}) =>
+    apiPost(
+      `/api/qbt/torrents/${encodeURIComponent(String(hash))}/delete`,
+      { deleteFiles: Boolean(deleteFiles) },
       options,
     ),
   qbtPlugins: (options = {}) => apiGet("/api/qbt/plugins", options),
