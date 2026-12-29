@@ -18,14 +18,37 @@ function listFiles(dir: string, filter: (path: string) => boolean): string[] {
   return out;
 }
 
+function swSource(): string {
+  return readFileSync(join(PUBLIC_DIR, "sw.js"), "utf8");
+}
+
 function precacheEntries(): string[] {
-  const source = readFileSync(join(PUBLIC_DIR, "sw.js"), "utf8");
+  const source = swSource();
   const match = source.match(/const APP_SHELL = \[([\s\S]*?)\];/);
   if (!match) return [];
   const body = match?.[1] ?? "";
   return [...body.matchAll(/"([^"]+)"/g)]
     .map((m) => m[1])
     .filter((value): value is string => typeof value === "string");
+}
+
+function serviceWorkerVersion(): number | null {
+  const match = swSource().match(/const VERSION = "pandora-v(\d+)";/);
+  return match ? Number(match[1]) : null;
+}
+
+function isNetworkOnlyPathImpl(): ((pathname: string) => boolean) | null {
+  const match = swSource().match(
+    /function isNetworkOnlyPath\(pathname\) \{[\s\S]*?\n\}/,
+  );
+  if (!match) return null;
+  try {
+    return new Function(`return (${match[0]})`)() as (
+      pathname: string,
+    ) => boolean;
+  } catch {
+    return null;
+  }
 }
 
 describe("PWA service worker precache coverage", () => {
@@ -56,5 +79,46 @@ describe("PWA service worker precache coverage", () => {
       return !existsSync(join(PUBLIC_DIR, path.slice(1)));
     });
     expect(missingFiles).toEqual([]);
+  });
+});
+
+describe("CP32 — watchlist service worker policy (R5.4, R5.5)", () => {
+  test("CP32/R5.5: APP_SHELL includes the watchlist modules and VERSION is bumped", () => {
+    const entries = new Set(precacheEntries());
+    expect(entries.has("/js/watchlist.js")).toBe(true);
+    expect(entries.has("/js/pages/watchlist.js")).toBe(true);
+    const version = serviceWorkerVersion();
+    expect(version).not.toBeNull();
+    // Pre-existing baseline before the watchlist feature was pandora-v7.
+    expect(version as number).toBeGreaterThan(7);
+  });
+
+  test("CP32/R5.4: /api/watchlist* is network-only and never cached", () => {
+    const isNetworkOnlyPath = isNetworkOnlyPathImpl();
+    expect(typeof isNetworkOnlyPath).toBe("function");
+    const check = isNetworkOnlyPath as (pathname: string) => boolean;
+
+    for (const pathname of [
+      "/api/watchlist",
+      "/api/watchlist/",
+      "/api/watchlist/movie/550",
+      "/api/watchlist/tv/1399",
+    ]) {
+      expect(check(pathname)).toBe(true);
+    }
+    // Unrelated API paths must not be swept into network-only.
+    expect(check("/api/tmdb/movie/550")).toBe(false);
+    expect(check("/api/watchlist-other")).toBe(false);
+    expect(check("/api/health")).toBe(false);
+    // Existing network-only routes remain intact.
+    expect(check("/api/settings")).toBe(true);
+    expect(check("/api/qbt/torrents")).toBe(true);
+
+    // The pathname must be classified before the TMDB cache branch.
+    const source = swSource();
+    const networkOnlyIndex = source.indexOf("isNetworkOnlyPath(url.pathname)");
+    const tmdbCacheIndex = source.indexOf('url.pathname.startsWith("/api/tmdb/")');
+    expect(networkOnlyIndex).toBeGreaterThan(-1);
+    expect(tmdbCacheIndex).toBeGreaterThan(networkOnlyIndex);
   });
 });

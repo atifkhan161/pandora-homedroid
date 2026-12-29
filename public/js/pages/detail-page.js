@@ -8,8 +8,15 @@ import { createEmptyState } from "../components/empty-state.js";
 import { createChipScroller } from "../components/chip-scroller.js";
 import { createSkeleton } from "../components/skeleton.js";
 import { createTorrentSheet } from "../components/torrent-sheet.js";
+import { createBookmarkButton } from "../components/bookmark-button.js";
 import { haptic } from "../components/haptics.js";
+import { showToast } from "../components/toast.js";
 import { posterTransitionName } from "../components/poster-card.js";
+import {
+  createToggleState,
+  watchlistEntryFromDetail,
+  watchlistToggleReducer,
+} from "../watchlist.js";
 
 function createDetailSkeleton() {
   const wrap = document.createElement("div");
@@ -89,6 +96,40 @@ export function createDetailPage({
   let destroyed = false;
   let loadGeneration = 0;
   let torrentSheet = null;
+  let toggleState = createToggleState({ known: false });
+  let bookmarkButton = null;
+
+  function applyToggleState(action) {
+    toggleState = watchlistToggleReducer(toggleState, action);
+    if (bookmarkButton) bookmarkButton.update(toggleState);
+  }
+
+  async function handleBookmarkToggle(title, data) {
+    if (destroyed || toggleState.pending) return;
+    const previous = toggleState;
+    applyToggleState({ type: "begin" });
+    try {
+      if (previous.saved) {
+        await api.watchlistRemove(kind, params.id, { signal });
+        if (destroyed || signal?.aborted) return;
+        applyToggleState({ type: "commit", saved: false });
+        showToast(`Removed ${title} from watchlist`, { type: "success" });
+      } else {
+        const entry = watchlistEntryFromDetail(data, kind);
+        await api.watchlistAdd(kind, params.id, entry, { signal });
+        if (destroyed || signal?.aborted) return;
+        applyToggleState({ type: "commit", saved: true });
+        showToast(`Added ${title} to watchlist`, { type: "success" });
+      }
+    } catch (err) {
+      if (destroyed || signal?.aborted) return;
+      if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
+        return;
+      }
+      applyToggleState({ type: "fail" });
+      showToast("Could not update watchlist. Try again.", { type: "error" });
+    }
+  }
 
   function goBack() {
     haptic(6);
@@ -419,6 +460,18 @@ export function createDetailPage({
     // ---- Sticky Find Torrents CTA -------------------------------------------
     const cta = document.createElement("div");
     cta.className = "detail-cta";
+    const ctaInner = document.createElement("div");
+    ctaInner.className = "detail-cta__inner";
+
+    bookmarkButton = createBookmarkButton({
+      title,
+      state: toggleState,
+      className: "detail-cta__bookmark",
+      onToggle: () => {
+        void handleBookmarkToggle(title, item);
+      },
+    });
+
     const ctaButton = document.createElement("button");
     ctaButton.type = "button";
     ctaButton.className = "btn btn--primary detail-cta__button";
@@ -447,14 +500,21 @@ export function createDetailPage({
         seasons,
       });
     });
-    cta.append(ctaButton);
+    ctaInner.append(bookmarkButton.element, ctaButton);
+    cta.append(ctaInner);
 
     section.replaceChildren(hero, body, cta);
   }
 
   async function load() {
     const gen = ++loadGeneration;
+    toggleState = createToggleState({ known: false });
+    bookmarkButton = null;
     section.replaceChildren(createDetailSkeleton());
+    const statusPromise = api
+      .watchlistStatus(kind, params.id, { signal })
+      .then((data) => ({ ok: true, data }))
+      .catch((error) => ({ ok: false, error }));
     try {
       const data =
         kind === "tv"
@@ -462,6 +522,26 @@ export function createDetailPage({
           : await api.tmdbMovie(params.id, { signal });
       if (destroyed || gen !== loadGeneration || signal?.aborted) return;
       renderDetail(data);
+
+      const status = await statusPromise;
+      if (destroyed || gen !== loadGeneration || signal?.aborted) return;
+      if (status.ok) {
+        applyToggleState({
+          type: "load",
+          saved: Boolean(status.data?.saved),
+          known: true,
+        });
+      } else {
+        const err = status.error;
+        if (
+          err &&
+          (err.name === "AbortError" || err.name === "TimeoutError")
+        ) {
+          return;
+        }
+        // Status unavailable: never show saved; the add action stays idempotent.
+        applyToggleState({ type: "load", known: false });
+      }
     } catch (err) {
       if (destroyed || gen !== loadGeneration || signal?.aborted) return;
       if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {

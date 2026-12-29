@@ -160,4 +160,22 @@ export const api = {
   qbtPlugins: (options = {}) => apiGet("/api/qbt/plugins", options),
   qbtInstallPlugin: (url, options = {}) =>
     apiPost("/api/qbt/plugins/install", { url }, options),
+
+  watchlist: (options = {}) => apiGet("/api/watchlist", options),
+  watchlistStatus: (mediaType, id, options = {}) =>
+    apiGet(
+      `/api/watchlist/${encodeURIComponent(String(mediaType))}/${encodeURIComponent(String(id))}`,
+      options,
+    ),
+  watchlistAdd: (mediaType, id, entry, options = {}) =>
+    apiPut(
+      `/api/watchlist/${encodeURIComponent(String(mediaType))}/${encodeURIComponent(String(id))}`,
+      entry,
+      options,
+    ),
+  watchlistRemove: (mediaType, id, options = {}) =>
+    apiDelete(
+      `/api/watchlist/${encodeURIComponent(String(mediaType))}/${encodeURIComponent(String(id))}`,
+      options,
+    ),
 };

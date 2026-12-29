@@ -3,6 +3,7 @@ import path from "node:path";
 import { handleQbt } from "./routes/qbt.ts";
 import { handleSettings } from "./routes/settings.ts";
 import { handleTmdb } from "./routes/tmdb.ts";
+import { handleWatchlist } from "./routes/watchlist.ts";
 import type { TtlCache } from "./lib/cache.ts";
 import type { FetchLike } from "./lib/http.ts";
 
@@ -25,6 +26,8 @@ export interface HandleOptions {
   qbtSearchTimeoutMs?: number;
   qbtSleep?: (ms: number) => Promise<void>;
   qbtNow?: () => number;
+  watchlistFilePath?: string;
+  watchlistNow?: () => Date;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -187,6 +190,13 @@ export async function handleRequest(
         searchTimeoutMs: opts.qbtSearchTimeoutMs,
         sleep: opts.qbtSleep,
         now: opts.qbtNow,
+      });
+    }
+    if (pathname === "/api/watchlist" || pathname.startsWith("/api/watchlist/")) {
+      return handleWatchlist(req, {
+        env: opts.env ?? process.env,
+        filePath: opts.watchlistFilePath,
+        now: opts.watchlistNow,
       });
     }
     return errorResponse(404, "not_found", "API route not found");

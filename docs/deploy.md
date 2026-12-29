@@ -20,7 +20,7 @@ Deployment is **Git-push driven**: Homedroid polls the branch (auto-deploy every
    - `QBT_USERNAME=admin`, `QBT_PASSWORD=<module-card password>`
    - `QBT_API_KEY` — qBittorrent 5.2+ API key instead of login
    - `HOST=0.0.0.0`, `PORT=8790` (Homedroid sets these itself)
-   - `PANDORA_DATA_DIR` — settings dir (default `~/.config/pandora-homedroid/settings.json` on the phone's rootfs, mode `0600`)
+   - `PANDORA_DATA_DIR` — data dir for `settings.json` and `watchlist.json` (default `~/.config/pandora-homedroid/` on the phone's rootfs, dir `0700`, files `0600`; both survive redeploys)
 4. **qBittorrent module prerequisites** (before searching):
    - Install + start the qBittorrent module; open its card → copy the generated Web UI password → set `QBT_USERNAME=admin` + password in Settings (or env).
    - Search needs **Python** on the phone and at least one enabled **search plugin** (qBittorrent Web UI → Search → Search plugins, or the install-by-URL helper on our `/torrents` Plugins tab).
@@ -46,19 +46,21 @@ The committed **`.homedroid/pipeline.json`** runs `bun test` before each new ver
 
 ### Service worker cache rule (mandatory)
 
-`public/sw.js` precaches every JS module keyed by `const VERSION = "pandora-v<N>"`. **Every deploy must bump `N`** (current: `pandora-v7`), or installed clients keep serving the old precached modules after a redeploy — the app looks updated but runs old code. `tests/property/pwa.test.ts` fails if a new module is added without updating `APP_SHELL`; bump `VERSION` in the same commit as any `public/js/**` change.
+`public/sw.js` precaches every JS module keyed by `const VERSION = "pandora-v<N>"`. **Every deploy must bump `N`** (current: `pandora-v9`), or installed clients keep serving the old precached modules after a redeploy — the app looks updated but runs old code. `tests/property/pwa.test.ts` fails if a new module is added without updating `APP_SHELL`; bump `VERSION` in the same commit as any `public/js/**` change.
 
 ## 3. First-run on the phone
 
 1. Open `http://<phone-ip>:8790` on the phone browser (LAN HTTP works; PWA install needs HTTPS — Homedroid verified domain, Cloudflare Tunnel or Tailscale).
 2. Settings panel: paste TMDB credential + qBittorrent credentials, **Save**, then **Test TMDB** / **Test qBittorrent** (Test buttons save pending changes first).
-3. Browse → movie/TV → **Find Torrents** → pills scope the search to one plugin (**YTS default when installed**); download a row to send it to qBittorrent.
-4. Torrents page: state filter, pause/resume per torrent; Plugins tab shows search-plugin diagnostics + install-by-URL.
+3. Browse → movie/TV → detail page → tap the **bookmark** toggle to add/remove the title; open `/watchlist` (header Watchlist action on Movies/TV/Search) to filter All/Movies/TV or remove tiles. The list is stored server-side in `$PANDORA_DATA_DIR/watchlist.json` else `~/.config/pandora-homedroid/watchlist.json` and survives redeploys.
+4. Detail page → **Find Torrents** → pills scope the search to one plugin (**YTS default when installed**); download a row to send it to qBittorrent.
+5. Torrents page: state filter, pause/resume per torrent; Plugins tab shows search-plugin diagnostics + install-by-URL.
 
 ## 4. Verification after deploy
 
 - `GET /api/health` → `{"ok":true}`
 - Browse + search + detail render (TMDB proxy allowlist).
+- Detail bookmark toggles add/remove; `/watchlist` lists saved titles newest-first with All/Movies/TV filters and remove; reload and redeploy keep the list (`GET /api/watchlist`).
 - Find Torrents returns rows and a download lands in qBittorrent (`GET /api/qbt/torrents` or the Torrents page).
 - Zero console errors; bottom sheet drag/dismiss at phone width.
 - If the phone is unreachable from the dev machine, verify through the dashboard's deployment logs (Start command output) instead of the phone browser.

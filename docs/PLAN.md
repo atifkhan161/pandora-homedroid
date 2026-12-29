@@ -2,11 +2,11 @@
 
 A basic installable PWA that browses movies and TV shows from TMDB, finds torrents through qBittorrent's search engine, and sends them to qBittorrent for download. Built **mobile-screen-first with a native-app feel** in **vanilla JavaScript with Basecoat (the shadcn/ui look for plain HTML)**, and deployed with **Homedroid's basic deployment engine** (Git deployment, Bun runtime).
 
-Status: **All 10 tasks complete** — the app is built, verified, and documented: scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement + final docs. Port **8790** confirmed.
+Status: **All 10 original tasks complete plus the Watchlist feature** (`.kiro/specs/watchlist/`) — the app is built, verified, and documented: scaffold + settings store/API + TMDB proxy + qBittorrent backend/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement + final docs + watchlist store/API/page/detail bookmark toggle. Port **8790** confirmed.
 
 📚 **Research notes:** [`RESEARCH.md`](./RESEARCH.md) — every source, URL, and finding behind this plan.
 
-📋 **Executable spec (kiro-wf):** [`requirements.md`](./requirements.md) (EARS acceptance criteria), [`design.md`](./design.md) (interfaces + correctness properties), [`tasks.md`](./tasks.md) (ordered task queue).
+📋 **Executable spec (kiro-wf):** [`requirements.md`](./requirements.md) (EARS acceptance criteria), [`design.md`](./design.md) (interfaces + correctness properties), [`tasks.md`](./tasks.md) (ordered task queue). Watchlist spec: [`.kiro/specs/watchlist/requirements.md`](../.kiro/specs/watchlist/requirements.md), [`design.md`](../.kiro/specs/watchlist/design.md), [`tasks.md`](../.kiro/specs/watchlist/tasks.md).
 
 ---
 
@@ -16,7 +16,8 @@ Status: **All 10 tasks complete** — the app is built, verified, and documented
 |---|---|
 | Movies & TV sections with every TMDB list filter + infinite scroll | User accounts / app-level login |
 | TMDB search (movies + TV) | Push notifications |
-| Detail pages with a "Find Torrents" popup | Offline TMDB reading (app shell + cached images only) |
+| Detail pages with a "Find Torrents" popup and a Watchlist bookmark toggle | Offline TMDB reading (app shell + cached images only) |
+| Watchlist page (`/watchlist`): All/Movies/TV filters, tile remove, empty/error/Retry states; persisted server-side outside the checkout | Multi-user or shared lists |
 | qBittorrent search, backend-filtered by title, one-click download | Season-pack automation |
 | qBittorrent page: live torrent list, transfer speeds, pause/resume | RSS, categories/tags management |
 | Settings panel: TMDB key, qBittorrent URL + API key or user/pass, connection tests | Multi-user hosting |
@@ -85,13 +86,15 @@ Full notes: [`RESEARCH.md` §4](./RESEARCH.md#4-shadcnui-in-vanilla-js--basecoat
 │  public/index.html + ES modules (public/js/*.js) — no build step  │
 │  Basecoat CSS/JS (shadcn look) · hand-written sw.js + manifest    │
 │  /movies/*  /tv/*  /search  /movie/:id  /tv/:id  /torrents        │
-│  /settings        TorrentModal on detail pages                    │
+│  /watchlist  /settings        TorrentModal on detail pages        │
 └──────────────┬────────────────────────────────────────────────────┘
                │ same-origin /api/*   (keys never leave the server)
 ┌──────────────▼──────────── Bun 1.3 server (TypeScript) ───────────┐
-│  Bun.serve: /api/tmdb/*  /api/qbt/*  /api/settings  + static public│
-│  server/lib/tmdb.ts  qbt.ts  match.ts  settings.ts  cache.ts      │
+│  Bun.serve: /api/tmdb/* /api/qbt/* /api/settings /api/watchlist*  │
+│             + static public                                       │
+│  server/lib/tmdb.ts qbt.ts match.ts settings.ts watchlist.ts ...  │
 │  settings → ~/.config/pandora-homedroid/settings.json (0600)      │
+│  watchlist → ~/.config/pandora-homedroid/watchlist.json (0600)    │
 │             or env vars from the Homedroid deployment             │
 └─────────┬──────────────────────────────────┬──────────────────────┘
           │ api.themoviedb.org               │ http://127.0.0.1:8081 (Homedroid qBittorrent)
@@ -112,6 +115,7 @@ Full notes: [`RESEARCH.md` §4](./RESEARCH.md#4-shadcnui-in-vanilla-js--basecoat
 - **Env fallback (optional, Homedroid deployment environment):** `TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`. Resolution per field: saved panel value → env var → unset. `GET /api/settings` reports the source (`saved` / `env` / `none`) and a masked hint (`••••abcd`); raw secrets are never sent to the browser. On dev machines Bun also auto-loads a gitignored `.env` from the repo root (template: `.env.example`) — paste local keys there and restart; on Homedroid use deployment env vars instead, since `git clean -fdx` wipes `.env`.
 - **Settings panel fields:** TMDB credential (v3 key or v4 token); qBittorrent URL (default `http://127.0.0.1:8081` when on Homedroid, validated `http(s)://`); qBittorrent API key; collapsible "Username & password instead" (admin / module-card password); **Test TMDB** and **Test qBittorrent** buttons (live check: TMDB `/3/configuration`; qbt `/app/version` + count of enabled search plugins + whether Python/py search is usable, reported as readable diagnostics). **Test buttons save pending form changes first** (R8.3) so a just-typed token reaches the API before the test runs; Save button with Basecoat toast.
 - Empty secret fields on save mean "keep existing"; a Clear button removes a saved secret so an env value applies again.
+- **Watchlist persistence:** `$PANDORA_DATA_DIR/watchlist.json`, else `~/.config/pandora-homedroid/watchlist.json` (directory `0700`, file `0600`, atomic writes via temp file + rename, sanitized on load). Same location rule as settings: **outside `/srv/<id>`**, so a Homedroid redeploy (`git reset --hard` + `git clean -fdx`) never deletes saved titles. Shape: `{ version: 1, items: [{ mediaType, id, title, posterPath, year, rating, addedAt }] }`, keyed by `mediaType:id`; server assigns/preserves `addedAt` and returns newest-first with a deterministic key tie-breaker.
 
 ---
 
@@ -135,7 +139,13 @@ Full notes: [`RESEARCH.md` §4](./RESEARCH.md#4-shadcnui-in-vanilla-js--basecoat
 | `POST /api/qbt/torrents/:hash/:action` | `pause` / `resume` |
 | `GET /api/qbt/plugins` | Installed search plugins (name, enabled, category count) |
 | `POST /api/qbt/plugins/install` | `{url}` → `POST /api/v2/search/installPlugin` (optional helper for the Torrents page when no plugins exist) |
+| `GET /api/watchlist` | `{ items }` newest-first watchlist entries |
+| `GET /api/watchlist/:mediaType/:id` | `{ saved, item? }` (`mediaType` = `movie` \| `tv`) |
+| `PUT /api/watchlist/:mediaType/:id` | Body `{ title, posterPath?, year?, rating? }` normalized/validated → `{ item, created }`; preserves `addedAt` on update |
+| `DELETE /api/watchlist/:mediaType/:id` | `{ removed }`; idempotent |
 | non-API `GET` | Static files from `public/`; unknown non-file paths → `index.html` (SPA fallback); unknown `/api/*` → JSON 404 |
+
+Watchlist API errors: malformed JSON/validation → `400`, unknown path → `404`, wrong method → `405`, storage failure → `500`, all with JSON error shape. The browser never receives secrets; watchlist calls are same-origin under `/api/watchlist*`.
 
 TMDB proxy is **allowlisted** (enum of upstream paths + fixed query params), not an open proxy. In-memory TTL cache: 5 min lists/details, 1 h genres. qBittorrent routes are never cached.
 
@@ -179,10 +189,13 @@ TMDB proxy is **allowlisted** (enum of upstream paths + fixed query params), not
 | `/movies/:filter` | **Movies** (`public/js/pages/movies.js`) | Poster grid; filter pills: Trending (Day/Week), Popular, Top Rated, Now Playing, Upcoming, Discover. Discover panel: genre chips, year, min rating, sort (`popularity.desc`, `vote_average.desc`, `primary_release_date.desc`). Infinite scroll. |
 | `/tv/:filter` | **TV Shows** (`public/js/pages/tv.js`) | Same with Trending (Day/Week), Popular, Top Rated, On The Air, Airing Today, Discover (genre, first-air year, min rating, sort). |
 | `/search` | Search | Movies / TV tabs, debounced TMDB search, infinite scroll |
-| `/movie/:id` | Movie detail (`public/js/pages/movie-detail.js`) | Backdrop, poster, title/year, rating, runtime, genres, overview, cast strip, **"Find Torrents"** button → `TorrentModal` |
-| `/tv/:id` | TV detail (`public/js/pages/tv-detail.js`) | Same + season selector (drives prefill `Title S01`) + **"Find Torrents"** → `TorrentModal` |
+| `/movie/:id` | Movie detail (`public/js/pages/movie-detail.js` + `detail-page.js`) | Backdrop, poster, title/year, rating, runtime, genres, overview, cast strip, **Watchlist bookmark toggle** beside the sticky **"Find Torrents"** button → `TorrentModal` |
+| `/tv/:id` | TV detail (`public/js/pages/tv-detail.js` + `detail-page.js`) | Same + season selector (drives prefill `Title S01`) + **Watchlist bookmark toggle** + **"Find Torrents"** → `TorrentModal` |
+| `/watchlist` | Watchlist (`public/js/pages/watchlist.js`) | Server-fresh list, newest-first poster grid, All/Movies/TV segmented filter, tile link to detail plus sibling 44×44 remove button, empty state linking Movies/TV, error state with Retry |
 | `/torrents` | qBittorrent page | Speed cards (download/upload), filter pills (All, Downloading, Seeding, Completed, Stopped), torrent rows with progress bar, state, size, seeds/peers, speed, ETA, pause/resume; refresh every 3 s while visible; plugin diagnostics card (version, plugin count, install-plugin-by-URL, Homedroid Python hint) |
 | `/settings` | Settings | Fields + Test buttons + Save/Clear, diagnostics output, env/saved source badges |
+
+Movies, TV, and Search show an accessible 44×44 **Watchlist** header action linking to `/watchlist`; the five-tab bottom bar (Movies, TV, Search, Torrents, Settings) is unchanged. Detail-page bookmark toggle state: optimistic begin (only when status is known), pending/disabled duplicate guard, commit to server state, exact rollback + error toast on failure, `aria-pressed`/`aria-busy`/dynamic labels, never renders saved when status is unknown.
 
 ### 6.2 Basecoat (shadcn) components used
 
@@ -193,8 +206,9 @@ Basecoat gives tokens, styling, and primitives: `button`, `card`, `input`, `labe
 - `public/js/router.js` — history router: `pushState` navigate, `popstate`, route params, per-route mount/cleanup (`AbortController`), scroll restore per route.
 - `public/js/api.js` — typed-ish `fetch` wrappers for backend; unified error shape.
 - `public/js/list.js` — infinite list controller: page state, `IntersectionObserver` sentinel (600px rootMargin), dedupe by id, stop at `totalPages`/500, error+retry row, per-filter in-memory cache for instant back-navigation.
-- `public/js/components/poster-grid.js`, `torrent-modal.js`, `app-shell.js` (nav, offline banner, install prompt), `toast.js`.
-- `public/js/pages/*.js` — `movies/`, `tv/`, `search`, `movie-detail`, `tv-detail`, `torrents`, `settings`.
+- `public/js/components/poster-grid.js`, `torrent-modal.js`, `app-shell.js` (nav, offline banner, install prompt), `bookmark-button.js`, `toast.js`.
+- `public/js/watchlist.js` — pure watchlist helpers (`WATCHLIST_FILTERS`, `normalizeWatchlistFilter`, `watchlistKey`, `watchlistEntryFromDetail`, `filterWatchlist`, `createToggleState`, `watchlistToggleReducer`).
+- `public/js/pages/*.js` — `movies/`, `tv/`, `search`, `movie-detail`, `tv-detail`, `watchlist`, `torrents`, `settings`.
 - `public/js/format.js` — bytes, runtime, dates, image URLs.
 
 ### 6.4 TorrentModal → bottom sheet on phones
@@ -207,7 +221,7 @@ Basecoat gives tokens, styling, and primitives: `button`, `card`, `input`, `labe
 
 - `public/manifest.webmanifest`: `id: "/"`, name "Pandora", short name, `display: "standalone"`, `display_override: ["standalone", "minimal-ui"]`, `start_url: /`, `scope: /`, theme/background `#0b0d12`, icons `any` 192/512 + `maskable` 512, shortcuts (Search, Torrents), `categories: ["entertainment"]`, apple-touch-icon, generated once by `scripts/gen-icons.ts` (pure Bun-safe raster generation or committed PNGs).
 - `index.html` head: `viewport-fit=cover`, `theme-color`, `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style="default"`, `apple-mobile-web-app-title="Pandora"`, `mobile-web-app-capable`.
-- **Hand-written `public/sw.js`** (no Workbox): versioned cache; precache shell (`/`, CSS, JS modules, manifest, icons, offline fallback). Runtime: `/vendor/` + static → cache-first; `image.tmdb.org` → cache-first with expiry cap (LRU trim, ~300 entries); `/api/tmdb/*` → network-first with 5 s timeout and cached fallback; `/api/qbt/*` and `/api/settings*` → network-only, never cached. `navigationFallback` → cached `index.html`. `skipWaiting` + update-available toast.
+- **Hand-written `public/sw.js`** (no Workbox): versioned cache; precache shell (`/`, CSS, JS modules, manifest, icons, offline fallback). Runtime: `/vendor/` + static → cache-first; `image.tmdb.org` → cache-first with expiry cap (LRU trim, ~300 entries); `/api/tmdb/*` → network-first with 5 s timeout and cached fallback; `/api/qbt/*`, `/api/settings*`, and `/api/watchlist*` → network-only, never cached. `navigationFallback` → cached `index.html`. `skipWaiting` + update-available toast.
 - Offline banner when `navigator.onLine === false`; install button on `beforeinstallprompt`; native-looking offline empty state with Retry.
 - **Installability needs HTTPS or localhost.** On Homedroid LAN (`http://<phone-ip>:<port>`) the app works in the browser but the service worker/install prompt only work over **HTTPS** (Homedroid Domains / Cloudflare Tunnel / Tailscale HTTPS) or on `localhost` on the machine itself. README documents this.
 
@@ -248,6 +262,7 @@ Basecoat supplies the **shadcn/ui look, tokens, and accessible primitives** (`bu
 - `segmented.js` — iOS-style segmented control for Movies/TV and torrent filters.
 - `chip-scroller.js` — horizontal scroll-snap chip row (filters, genres, seasons).
 - `poster-card.js` — 2:3 rounded poster, title 2-line clamp, rating/year meta, pressed state, shared `view-transition-name`.
+- `bookmark-button.js` — reusable 44×44 detail bookmark toggle with `aria-pressed`, `aria-busy`, dynamic add/remove/pending labels, inline Lucide icons, haptic hook.
 - `transitions.js` — `startViewTransition` wrapper with direction (push/pop) and reduced-motion fallback.
 - `haptics.js`, `toast.js`, `skeleton.js`.
 
@@ -260,7 +275,8 @@ Basecoat supplies the **shadcn/ui look, tokens, and accessible primitives** (`bu
 5. **Torrent bottom sheet** — opens at ~90dvh with drag handle; header "Torrents — <Title>"; prefilled editable `Title Year` (movie) / `Title S01N` + season selector (TV); auto-search on open; sticky search field; results as touch rows (filename 2-line clamp, size + 🟢 seeders + site badges, full-width **Download** button → busy → "Sent ✓"); all error/empty states sized for the sheet.
 6. **Torrents** — large title; 2 speed stat cards (download/upload, plus free space if available); segmented filter (All/Downloading/Seeding/Completed/Stopped); torrent cards with progress bar, state, size, seeds/peers, speed, ETA and 44 px pause/resume buttons; refresh button and 3 s polling while visible; plugin diagnostics card + install-plugin helper.
 7. **Settings** — iOS-style grouped inset cards: TMDB credential, qBittorrent URL + API key + collapsible username/password, full-width **Test** buttons with inline diagnostics, **Save** sticky at bottom, source badges, theme override; toasts for success/errors.
-8. **Tablet / desktop enhancement (last)** — ≥768 px: 3–5 column poster grid, optional left rail replacing the bottom bar, centered content max-width; no separate design.
+8. **Watchlist** — detail-page 44×44 bookmark toggle beside the sticky Find Torrents CTA; `/watchlist` page with fresh load, newest-first 2-column poster grid, All/Movies/TV segmented filter, sibling 44×44 remove button, empty state (Movies/TV links), error state with Retry; header Watchlist action on Movies/TV/Search; five bottom tabs unchanged. Verified across 390/360/430/768/1280 px.
+9. **Tablet / desktop enhancement (last)** — ≥768 px: 3–5 column poster grid, optional left rail replacing the bottom bar, centered content max-width; no separate design.
 
 ### 7.4 PWA manifest & platform notes
 
@@ -304,6 +320,7 @@ pandora-homedroid/
 ├── bun.lock                   ← committed so Homedroid detects Bun
 ├── tsconfig.json              ← backend typecheck
 ├── .homedroid/pipeline.json   ← bun test before start
+├── .kiro/specs/watchlist/     ← requirements.md, design.md, tasks.md (watchlist spec)
 ├── .gitignore                 ← node_modules, data/, .DS_Store
 ├── public/                    ← served as-is, no bundler
 │   ├── index.html             ← shell: nav + <main id="app"> + Basecoat scripts
@@ -312,17 +329,17 @@ pandora-homedroid/
 │   ├── css/app.css            ← mobile-first layout + safe areas + native motion + theme overrides
 │   ├── vendor/basecoat/       ← copied at build: basecoat.cdn.min.css, js/all.min.js
 │   └── js/
-│       ├── app.js  router.js  api.js  format.js  icons.js  haptics.js
+│       ├── app.js  router.js  api.js  format.js  icons.js  haptics.js  watchlist.js
 │       ├── list.js            ← infinite scroll controller
 │       ├── components/  app-shell.js  tab-bar.js  app-header.js  bottom-sheet.js
 │       │                segmented.js  chip-scroller.js  poster-card.js  poster-grid.js
-│       │                transitions.js  torrent-sheet.js  toast.js  skeleton.js
-│       └── pages/  movies.js  tv.js  search.js  movie-detail.js  tv-detail.js  torrents.js  settings.js
+│       │                bookmark-button.js  transitions.js  torrent-sheet.js  toast.js  skeleton.js
+│       └── pages/  movies.js  tv.js  search.js  movie-detail.js  tv-detail.js  watchlist.js  torrents.js  settings.js
 ├── server/                    ← Bun backend (TypeScript)
 │   ├── index.ts               ← Bun.serve, static + SPA fallback
-│   ├── routes/  tmdb.ts  qbt.ts  settings.ts
-│   └── lib/  tmdb.ts  qbt.ts  settings.ts  match.ts  cache.ts  errors.ts  http.ts
-├── tests/property/            ← fast-check property tests (CP# + R#)
+│   ├── routes/  tmdb.ts  qbt.ts  settings.ts  watchlist.ts
+│   └── lib/  tmdb.ts  qbt.ts  settings.ts  watchlist.ts  match.ts  cache.ts  errors.ts  http.ts
+├── tests/property/            ← fast-check property tests (CP# + R#) including watchlist.test.ts (CP27–CP32)
 └── scripts/  build.ts (vendor Basecoat)  gen-icons.ts
 ```
 
@@ -340,6 +357,7 @@ pandora-homedroid/
 8. **Torrents + Settings pages (mobile)** — page tabs (Torrents / Plugins): live torrent cards (3 s polling; 4.x `paused*` and 5.x `stopped*` states both classify, label and pause/resume correctly), speed stat cards, segmented filter, pause/resume 44 px buttons; the Plugins tab holds the plugin diagnostics/install helper; grouped-card settings with Test/Save/Clear (Test saves pending changes first, R8.3) and source badges. ✅ Against stubs, torrent states/plugins/speeds render, the plugin card shows the qBittorrent version, and Settings shows source badges without exposing stored secrets.
 9. **Tablet/desktop enhancement + polish** — ≥768 px poster grid / optional rail; skeletons, toasts, reduced-motion, a11y focus checks; `bun test`, `tsc --noEmit`, production run on `PORT=8790`; real Chrome: mobile emulation first (360×800, 390×844, 430×932), then tablet/desktop (768, 1280); live-API check when keys are entered. ✅ 143 tests pass; 3/4/5-column grid at 768/1024/1280, 84 px left rail replacing the bottom bar, centered 1120 px content (780 px Settings), zero console errors at all five widths, 44 px targets and 16 px inputs enforced, sheets drag/Escape close, reduced-motion + View Transitions fallback + offline reload verified; `PORT=8790 bun run start` serves `/`, `/api/health`, SPA fallback, static assets and 404/503 JSON errors.
 10. **README + deployment doc** — local dev, Homedroid deployment settings (port, env, pipeline, hooks), qBittorrent module setup (credentials, Python + search plugins), HTTPS/PWA-install note, mobile/native design notes. ✅ README, AGENTS, design/requirements and tasks synced with shipped files/commands/API; deploy notes cover port 8790, Bun 1.3.0, `bun.lock` detection, pipeline, env vars, hooks/webhooks, qBittorrent module (`admin` password, Python + plugins, `LocalHostAuth=true`) and HTTPS install; screenshots in `docs/screenshots/`. Also fixed `public/sw.js` `APP_SHELL` to precache every JS module (v2) with a regression test (`tests/property/pwa.test.ts`).
+11. **Watchlist feature** (`.kiro/specs/watchlist/`) — `server/lib/watchlist.ts` + `server/routes/watchlist.ts` (`GET/PUT/DELETE /api/watchlist*`, storage at `$PANDORA_DATA_DIR/watchlist.json` else `~/.config/pandora-homedroid/watchlist.json`), `public/js/watchlist.js` helpers/reducer, `public/js/pages/watchlist.js` page and `/watchlist` route, `public/js/components/bookmark-button.js` + detail-page toggle, header Watchlist action on Movies/TV/Search (five bottom tabs unchanged), service worker precache updates (`pandora-v9`) with `/api/watchlist*` network-only. ✅ 188 tests across 11 files pass (CP27–CP32 + regressions); real Chrome verification at 390×844, 360×800, 430×932, 768, 1280: add/remove movie+TV, optimistic pending + rollback/toasts, filters, remove-to-empty, error/Retry, reload and server-restart persistence, 44×44 targets, reduced motion, network-only SW, zero console errors on normal flows; docs synced.
 
 ---
 
@@ -357,7 +375,7 @@ pandora-homedroid/
 
 ## 12. Risks / gotchas
 
-- **Homedroid wipes `/srv/<id>` on redeploy** (`git reset --hard && git clean -fdx`) → settings live in `~/.config/pandora-homedroid/settings.json` or env vars; never in the repo folder.
+- **Homedroid wipes `/srv/<id>` on redeploy** (`git reset --hard && git clean -fdx`) → settings live in `~/.config/pandora-homedroid/settings.json` or env vars, and the watchlist lives in `~/.config/pandora-homedroid/watchlist.json` (both `0600`, directory `0700`); never in the repo folder. The watchlist API is network-only in the service worker so saved state is never stale from cache.
 - **Homedroid pins Bun 1.3.0** (musl): avoid post-1.3 APIs; test with Bun 1.4 locally (superset) and keep the code to long-stable `Bun.serve`/`Bun.file`/`fetch`.
 - **qBittorrent search needs Python + plugins** on the phone; the module does not ship them. App shows diagnostics and a plugin-URL install helper rather than a dead search.
 - **qBittorrent < 5.2 has no API keys** → username/password is the primary path on Homedroid; API key supported when available.

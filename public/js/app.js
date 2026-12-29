@@ -9,6 +9,8 @@ import { createMovieDetailPage } from "./pages/movie-detail.js";
 import { createTvDetailPage } from "./pages/tv-detail.js";
 import { createTorrentsPage } from "./pages/torrents.js";
 import { createSettingsPage } from "./pages/settings.js";
+import { createWatchlistPage } from "./pages/watchlist.js";
+import { iconElement } from "./icons.js";
 
 const TITLE_BY_PAGE = {
   movies: "Movies",
@@ -16,10 +18,24 @@ const TITLE_BY_PAGE = {
   search: "Search",
   "movie-detail": "Movie",
   "tv-detail": "TV Show",
+  watchlist: "Watchlist",
   torrents: "Torrents",
   settings: "Settings",
   "not-found": "Not Found",
 };
+
+const WATCHLIST_ACTION_PAGES = new Set(["movies", "tv", "search"]);
+
+function createWatchlistAction() {
+  const link = document.createElement("a");
+  link.className = "icon-button app-header__action";
+  link.href = "/watchlist";
+  link.setAttribute("aria-label", "Watchlist");
+  link.title = "Watchlist";
+  const iconNode = iconElement("bookmark", { size: 22 });
+  if (iconNode) link.append(iconNode);
+  return link;
+}
 
 function notFoundPage() {
   return () => {
@@ -44,6 +60,7 @@ function buildPages() {
     search: (context) => createSearchPage(context),
     "movie-detail": (context) => createMovieDetailPage(context),
     "tv-detail": (context) => createTvDetailPage(context),
+    watchlist: (context) => createWatchlistPage(context),
     torrents: (context) => createTorrentsPage(context),
     settings: (context) => createSettingsPage(context),
   };
@@ -105,6 +122,9 @@ function boot() {
       shell.setTitle(title);
       shell.setBack(isDetail);
       shell.setTabBarHidden(isDetail);
+      shell.setActions(
+        WATCHLIST_ACTION_PAGES.has(match.page) ? createWatchlistAction() : null,
+      );
       shell.setActiveTab(match.path);
       shell.announce(`${title} loaded`);
     },

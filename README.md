@@ -2,7 +2,7 @@
 
 A basic installable PWA that browses **movies and TV shows** from TMDB, searches torrents through **qBittorrent's search engine**, and sends results to qBittorrent for download. Built **mobile-screen-first with a native-app feel** using **vanilla JavaScript + Basecoat** (the shadcn/ui look for plain HTML) and deployed with **Homedroid's deployment engine** on an Android phone.
 
-> **Status:** All 10 tasks complete — the app is built and verified end to end (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement + verification + docs). The plan, research, testable contract and task queue are all in [`docs/`](./docs): [`PLAN.md`](./docs/PLAN.md), [`RESEARCH.md`](./docs/RESEARCH.md), [`requirements.md`](./docs/requirements.md), [`design.md`](./docs/design.md), and [`tasks.md`](./docs/tasks.md).
+> **Status:** All 10 tasks complete — the app is built and verified end to end (scaffold + settings store/API + TMDB proxy + qBittorrent client/routes/title matcher + mobile shell/components/PWA + browse/search pages + detail pages/torrent sheet + torrents/settings pages + tablet/desktop enhancement + verification + docs), plus the **Watchlist** feature specified in [`.kiro/specs/watchlist/`](./.kiro/specs/watchlist/tasks.md) (requirements, design, tasks). The original plan, research, testable contract and task queue are in [`docs/`](./docs): [`PLAN.md`](./docs/PLAN.md), [`RESEARCH.md`](./docs/RESEARCH.md), [`requirements.md`](./docs/requirements.md), [`design.md`](./docs/design.md), and [`tasks.md`](./docs/tasks.md).
 
 ## Features
 
@@ -11,6 +11,7 @@ A basic installable PWA that browses **movies and TV shows** from TMDB, searches
   - TV: Trending (day/week), Popular, Top Rated, On The Air, Airing Today, Discover (genre, first-air year, min rating, sort).
 - **Search** movies and TV shows via TMDB.
 - **Detail pages** with backdrop, poster, metadata, genres, cast, and TV season selector.
+- **Watchlist**: bookmark/unbookmark any movie or TV show from its detail page (optimistic toggle with pending, rollback and toast feedback); manage saved titles on `/watchlist` (newest first, All/Movies/TV filter, tap a poster to open detail, sibling remove button, empty/error/Retry states). Persisted server-side in `watchlist.json` outside the repo checkout; reached from the header Watchlist action on Movies/TV/Search without changing the five-tab bottom bar.
 - **Find Torrents** bottom sheet: prefilled with `Title Year` (movies) or `Title S01N` (TV), runs a qBittorrent search, filters results server-side by title, ranks by year/season match and seeders, and downloads with one tap.
 - **Torrents page**: Torrents / Plugins tabs — live torrent list (polls every 3 s while visible), download/upload speeds, progress, state filter, pause/resume on the Torrents tab; plugin diagnostics and search-plugin install helper on the Plugins tab. Handles both qBittorrent 4.x (`pausedDL`/`pausedUP`) and 5.x (`stoppedDL`/`stoppedUP`) state names.
 - **Find Torrents sheet**: plugin pills scope the search to a single qBittorrent search plugin (All plugins + one pill per enabled plugin; **YTS is the default when installed**), with the query, TV season picker, filtered/ranked results and per-row Download preserved.
@@ -25,7 +26,7 @@ A basic installable PWA that browses **movies and TV shows** from TMDB, searches
 | Frontend | Vanilla JS ES modules, no framework, no bundler |
 | UI | Basecoat CSS 1.5.2 (shadcn/ui look, vendored from `node_modules` into `public/vendor/basecoat/`) + small custom native-feel components |
 | Backend | TypeScript on Bun 1.3.0-compatible APIs (zero runtime deps) |
-| Persistence | `~/.config/pandora-homedroid/settings.json` (0600) or env vars |
+| Persistence | `~/.config/pandora-homedroid/settings.json` (0600), `watchlist.json` (0600), or env vars; overridable via `PANDORA_DATA_DIR` |
 | Deployment | Homedroid Git deployment, Bun runtime, port `8790` |
 
 ## Documentation
@@ -72,7 +73,7 @@ Environment variables (all optional; saved Settings values take precedence over 
 | Variable | Purpose |
 |---|---|
 | `HOST`, `PORT` | Listen address (defaults `127.0.0.1`, `8787`; Homedroid sets `0.0.0.0` and `8790`) |
-| `PANDORA_DATA_DIR` | Directory for `settings.json` (default `~/.config/pandora-homedroid/settings.json`) |
+| `PANDORA_DATA_DIR` | Directory for `settings.json` and `watchlist.json` (default `~/.config/pandora-homedroid/`; created `0700`, files `0600`) |
 | `TMDB_API_KEY` | TMDB v3 API key or v4 Read Access Token |
 | `QBT_URL` | qBittorrent Web UI base URL (default `http://127.0.0.1:8081`) |
 | `QBT_API_KEY` | qBittorrent API key (server ≥ 5.2) |
@@ -86,6 +87,7 @@ Backend API (all same-origin under `/api/*`; the browser never calls TMDB/qBitto
 - `GET /api/settings`, `PUT /api/settings` (secrets masked; empty secret keeps, explicit clear removes), `POST /api/settings/test`
 - `GET /api/tmdb/movies/:filter`, `/api/tmdb/tv/:filter`, `/api/tmdb/search`, `/api/tmdb/movie/:id`, `/api/tmdb/tv/:id`, `/api/tmdb/genres/:type`
 - `POST /api/qbt/search`, `POST /api/qbt/download`, `GET /api/qbt/torrents`, `POST /api/qbt/torrents/:hash/:action`, `GET /api/qbt/plugins`, `POST /api/qbt/plugins/install`
+- `GET /api/watchlist` → `{ items }` (newest first); `GET /api/watchlist/:mediaType/:id` → `{ saved, item? }`; `PUT /api/watchlist/:mediaType/:id` (detail snapshot body) → `{ item, created }`; `DELETE /api/watchlist/:mediaType/:id` → `{ removed }`. Validation errors are `400`, unknown paths `404`, unsupported methods `405`.
 - Unknown `/api/*` → JSON 404; other extension-less GET paths → SPA `index.html`.
 
 ## Deploying to Homedroid
@@ -106,7 +108,7 @@ Pandora is designed for [Homedroid](https://github.com/sudiptacmd/homedroid) (`s
 
 ### Important Homedroid notes
 
-- **Settings persistence:** every redeploy runs `git reset --hard` + `git clean -fdx` inside the project folder, so settings saved in the checkout would be deleted. Pandora stores settings at `~/.config/pandora-homedroid/settings.json` (mode `0600`), outside the checkout. Deployment env vars work as a fallback.
+- **Settings and watchlist persistence:** every redeploy runs `git reset --hard` + `git clean -fdx` inside the project folder, so anything saved in the checkout would be deleted. Pandora stores settings at `~/.config/pandora-homedroid/settings.json` and the watchlist at `~/.config/pandora-homedroid/watchlist.json` (both mode `0600`, in the directory `$PANDORA_DATA_DIR` or `~/.config/pandora-homedroid/`), outside the checkout, so the watchlist survives redeploys. Deployment env vars work as a settings fallback. The watchlist page reloads fresh from the server on every visit and the service worker treats `/api/watchlist*` as network-only (never cached).
 - **qBittorrent module:** Homedroid's bundled qBittorrent runs on port **8081** with Web UI user `admin` and a generated password shown on the module card (`/var/lib/qbittorrent/.homedroid-webui`). `WebUI\LocalHostAuth=true` means the backend always authenticates. Downloads go to `/media/Downloads`.
 - **Search engine prerequisites:** qBittorrent's Search feature needs **Python** on the phone and installed **search plugins**, which the module does not ship by default. The app's Torrents page reports diagnostics and can install a plugin from a URL; install Python in the Homedroid Alpine environment and at least one search plugin (qBittorrent Web UI → Search → Search plugins) before searching.
 - **PWA install / service worker:** requires **HTTPS or localhost**. On plain LAN HTTP (`http://<phone-ip>:8790`) the app works in the browser but is not installable; use a Homedroid verified domain, Cloudflare Tunnel, or Tailscale HTTPS for full PWA installation.
@@ -116,9 +118,10 @@ Pandora is designed for [Homedroid](https://github.com/sudiptacmd/homedroid) (`s
 
 Evidence from the final verification pass (local stub TMDB + stub qBittorrent, no live credentials):
 
-- `bun test` → **144 passing** tests across 10 files (fast-check properties + regression checks, including `tests/property/pwa.test.ts` asserting the service worker precache lists every `public/js/**/*.js` module and shell asset); `bun run typecheck` clean; every `public/js/**/*.js` passes `bun build --no-bundle` syntax check; `bun run build` emits `public/vendor/basecoat/{basecoat.css,all.min.js}`.
+- `bun test` → **188 passing, 0 failing** tests across 11 files (fast-check properties + regression checks, including `tests/property/watchlist.test.ts` for CP27–CP32 and `tests/property/pwa.test.ts` asserting the service worker precache lists every `public/js/**/*.js` module and shell asset); `bun run typecheck` clean; every `public/js/**/*.js` passes `bun build --no-bundle` syntax check; `bun run build` emits `public/vendor/basecoat/{basecoat.css,all.min.js}`.
 - Real Chrome 159 (`google-chrome-stable`) at **390×844, 360×800, 430×932** (touch/mobile emulation) then **768×1024 and 1280×900** against stub TMDB + stub qBittorrent: every screen screenshotted; zero console errors and zero failed requests; no horizontal overflow; every reported interactive target ≥ 44×44 px; every input ≥ 16 px; bottom sheets drag-dismiss and Escape-close; Discover/Details/Torrents/Settings flows; settings Save persists outside the checkout and secrets never appear in the DOM; keyboard operation for tab bar and segmented controls; reduced-motion neutralizes transitions; View Transitions fallback navigates; offline reload serves the cached shell with the offline banner. (The Interceptor CLI is not installed in this environment, so real Chrome was driven over CDP with equivalent device emulation and screenshots.)
-- Service worker fresh-install check: 40 shell entries precached including all page modules; navigating cold to `/settings` while offline renders the shell, offline banner and settings error state.
+- Service worker fresh-install check: 40 shell entries precached including all page modules; navigating cold to `/settings` while offline renders the shell, offline banner and settings error state. Watchlist check: `pandora-v9-shell` precaches all 43 shell entries including `/js/watchlist.js`, `/js/pages/watchlist.js`, and `/js/components/bookmark-button.js`; `/api/watchlist*` requests reach the server and leave no cache entries.
+- Watchlist browser check (real Chrome via CDP + ego-browser, local stub TMDB/watchlist failures; Interceptor CLI unavailable): empty/error/Retry states; add/remove movie + TV from detail pages with `aria-pressed`/labels/pending/rollback/toasts; `/watchlist` newest-first, All/Movies/TV filters, tile links and sibling 44×44 remove buttons, all five tabs retained, header Watchlist action (44×44) on Movies/TV/Search; reload and server-restart persistence (`0700` dir, `0600` file); reduced-motion navigation; zero console errors on normal flows at 390×844, 360×800, 430×932, 768, and 1280 px.
 - Production-style run: `PORT=8790 bun run start` serves `/` and SPA routes (`/movies/popular`) as HTML, `/api/health` as `{"ok":true}`, static assets/`/sw.js`/manifest with 200, unknown `/api/*` as JSON 404, and unconfigured TMDB/qBittorrent routes as actionable 503 JSON errors.
 - Live-service checks (real TMDB key, real qBittorrent credentials) and an actual Homedroid deployment are still pending credentials/host access.
 

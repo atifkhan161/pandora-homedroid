@@ -4,6 +4,8 @@ import * as fc from "fast-check";
 import { escapeHtml, html, formatBytes, formatRuntime, formatDate, imageUrl, IMAGE_SIZES, MOVIE_FILTERS, TV_FILTERS, MOVIE_FILTER_KEYS, TV_FILTER_KEYS } from "../../public/js/format.js";
 // @ts-expect-error - plain JS frontend module (no type declarations)
 import { ROUTES, matchRoute } from "../../public/js/router.js";
+// @ts-expect-error - plain JS frontend module (no type declarations)
+import { TAB_ITEMS } from "../../public/js/components/tab-bar.js";
 
 describe("CP17 — HTML escaping (R5.4)", () => {
   test("CP17/R5.4: escapeHtml escapes < > & \" ' for any string", () => {
@@ -190,6 +192,31 @@ describe("CP18 — route matching (R5.4)", () => {
         expect(typeof result.page).toBe("string");
         expect(typeof result.params).toBe("object");
       }),
+    );
+  });
+});
+
+describe("CP32 — watchlist route and navigation (R5.2, R5.3)", () => {
+  test("CP32/R5.2: /watchlist matches the route table as the watchlist page", () => {
+    const result = matchRoute("/watchlist");
+    expect(result.page).toBe("watchlist");
+    expect(result.params).toEqual({});
+    expect(result.path).toBe("/watchlist");
+    expect(matchRoute("/watchlist?filter=movie").page).toBe("watchlist");
+    expect(matchRoute("/watchlist/extra").page).toBe("not-found");
+  });
+
+  test("R5.3: bottom navigation keeps exactly five tabs and no watchlist tab", () => {
+    expect(TAB_ITEMS).toHaveLength(5);
+    expect(TAB_ITEMS.map((tab: { id: string }) => tab.id)).toEqual([
+      "movies",
+      "tv",
+      "search",
+      "torrents",
+      "settings",
+    ]);
+    expect(TAB_ITEMS.some((tab: { href: string }) => tab.href === "/watchlist")).toBe(
+      false,
     );
   });
 });

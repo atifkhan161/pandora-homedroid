@@ -3,14 +3,14 @@
  * - static assets: cache-first
  * - TMDB images: cache-first with a ~300-entry LRU trim
  * - /api/tmdb/*: network-first (5 s timeout) with cached fallback
- * - /api/qbt/* and /api/settings*: network-only, never cached
+ * - /api/qbt/*, /api/settings* and /api/watchlist*: network-only, never cached
  * - navigations: network-first -> cached shell -> offline fallback
  *
  * When adding a new JS module or static shell asset, add it to APP_SHELL and
  * bump VERSION so installed clients refresh their precache.
  */
 
-const VERSION = "pandora-v7";
+const VERSION = "pandora-v9";
 const SHELL_CACHE = `${VERSION}-shell`;
 const TMDB_API_CACHE = `${VERSION}-tmdb-api`;
 const IMAGE_CACHE = `${VERSION}-tmdb-images`;
@@ -35,6 +35,7 @@ const APP_SHELL = [
   "/js/icons.js",
   "/js/list.js",
   "/js/detail.js",
+  "/js/watchlist.js",
   "/js/components/app-shell.js",
   "/js/components/tab-bar.js",
   "/js/components/app-header.js",
@@ -49,6 +50,7 @@ const APP_SHELL = [
   "/js/components/skeleton.js",
   "/js/components/empty-state.js",
   "/js/components/torrent-sheet.js",
+  "/js/components/bookmark-button.js",
   "/js/pages/browse.js",
   "/js/pages/movies.js",
   "/js/pages/tv.js",
@@ -56,6 +58,7 @@ const APP_SHELL = [
   "/js/pages/detail-page.js",
   "/js/pages/movie-detail.js",
   "/js/pages/tv-detail.js",
+  "/js/pages/watchlist.js",
   "/js/pages/torrents.js",
   "/js/pages/settings.js",
 ];
@@ -95,7 +98,9 @@ function isNetworkOnlyPath(pathname) {
     pathname === "/api/settings" ||
     pathname.startsWith("/api/settings/") ||
     pathname === "/api/qbt" ||
-    pathname.startsWith("/api/qbt/")
+    pathname.startsWith("/api/qbt/") ||
+    pathname === "/api/watchlist" ||
+    pathname.startsWith("/api/watchlist/")
   );
 }
 

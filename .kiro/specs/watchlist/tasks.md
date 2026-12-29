@@ -1,0 +1,54 @@
+# Implementation Plan
+
+- [x] 1. Implement the watchlist store and HTTP API
+  - [x] 1.1 Write red property tests in `tests/property/watchlist.test.ts` for CP27–CP29: external path/mode/atomic-write/corrupt-load, stateful add/remove idempotence and ordering, and API validation/round-trip/status codes. Run them before implementation and confirm the missing behavior fails.
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9_
+    - _Properties: CP27, CP28, CP29_
+  - [x] 1.2 Implement `server/lib/watchlist.ts`: path resolution outside the checkout, `{ version: 1, items }` load/sanitize, atomic `0700`/`0600` writes, validation, upsert/remove/list/status, preserved `addedAt`, and deterministic newest-first ordering.
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.3, 4.4, 4.8, 4.9_
+    - _Properties: CP27, CP28_
+  - [x] 1.3 Implement `server/routes/watchlist.ts` and dispatch `/api/watchlist` and `/api/watchlist/*` in `server/app.ts`: GET list/item, PUT upsert, DELETE remove, 400 validation/malformed JSON, 405 unsupported methods, 404 unknown paths, JSON error shape, and injectable `watchlistFilePath` for tests.
+    - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9_
+    - _Properties: CP29_
+  - [x] 1.4 Run `bun test` and `bun run typecheck`; fix failures and add plain example regressions for same id across movie/TV, corrupt file recovery, and write failures.
+    - _Requirements: 6.1_
+
+- [x] 2. Add the Watchlist page, navigation entry, and PWA policy
+  - [x] 2.1 Write red tests for CP30 and CP32: filter partition, compound keys, detail snapshot normalization; `/watchlist` route matching; `APP_SHELL` coverage; `/api/watchlist*` network-only. Update `tests/property/frontend.test.ts` and `tests/property/pwa.test.ts` as needed.
+    - _Requirements: 2.1, 2.2, 5.2, 5.4, 5.5_
+    - _Properties: CP30, CP32_
+  - [x] 2.2 Implement `public/js/watchlist.js` helpers, `api.js` watchlist wrappers, `bookmark`/`bookmark-check` inline icons, and watchlist CSS for tile wrappers, sibling remove controls, header action, saved/pending states, focus, and reduced motion.
+    - _Requirements: 2.1, 2.2, 2.7, 5.6_
+    - _Properties: CP30_
+  - [x] 2.3 Implement `public/js/pages/watchlist.js`: fresh list load on mount, newest-first poster grid, All/Movies/TV segmented filter, tile links to detail, sibling 44×44 remove button, empty state with Movies/TV links, error state with Retry, and abort-aware cleanup.
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 5.6_
+    - _Properties: CP30_
+  - [x] 2.4 Register `/watchlist` in `router.js` and `app.js` with title "Watchlist"; show an accessible header Watchlist action on Movies, TV, and Search; keep the existing five-tab bottom navigation unchanged.
+    - _Requirements: 5.1, 5.2, 5.3, 5.6_
+  - [x] 2.5 Update `public/sw.js`: add the new JS modules to `APP_SHELL`, add `/api/watchlist` and `/api/watchlist/` to `isNetworkOnlyPath`, and bump `VERSION`.
+    - _Requirements: 5.4, 5.5_
+    - _Properties: CP32_
+  - [x] 2.6 Run `bun test`, `bun run typecheck`, JS syntax checks for every `public/js/**/*.js`, and `bun run build`.
+    - _Requirements: 6.1, 6.3_
+
+- [x] 3. Add the detail-page bookmark toggle
+  - [x] 3.1 Write red tests for CP31 in `tests/property/watchlist.test.ts`: initial saved/unsaved state, pending duplicate guard, commit settling to server state, failure restoring the exact prior state, and unknown status never rendering as saved.
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 5.6_
+    - _Properties: CP31_
+  - [x] 3.2 Implement the toggle reducer in `public/js/watchlist.js` and `public/js/components/bookmark-button.js`; integrate into `public/js/pages/detail-page.js` with status fetch, optimistic toggle, pending/disabled state, rollback plus error toast on failure, success toast, haptic feedback, and accessible `aria-pressed` labels.
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7_
+    - _Properties: CP31_
+  - [x] 3.3 Place the bookmark toggle beside the sticky Find Torrents CTA at minimum 44×44 px, keep it out of anchor markup, and ensure focus, labels, and reduced-motion behavior match the mobile design.
+    - _Requirements: 5.6_
+  - [x] 3.4 Run `bun test`, `bun run typecheck`, JS syntax checks, and `bun run build`.
+    - _Requirements: 6.1, 6.3_
+
+- [x] 4. Verify the feature and sync project documentation
+  - [x] 4.1 Run the full static suite: `bun test`, `bun run typecheck`, syntax check every `public/js/**/*.js`, and `bun run build`.
+    - _Requirements: 6.1, 6.3_
+  - [x] 4.2 Verify in real Chrome via Interceptor at 390×844, 360×800, 430×932, 768, and 1280 px: add/remove movie and TV, filter, remove from watchlist, empty/error/retry states, reload and server-restart persistence, simulated failure rollback, 44×44 targets, accessible labels, reduced motion, network-only service worker behavior, and zero console errors.
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 5.4, 5.5, 5.6, 6.2_
+  - [x] 4.3 Update `README.md`, `AGENTS.md`, and `docs/PLAN.md` with the `/watchlist` route, `/api/watchlist*` endpoints, `watchlist.json` storage and redeploy behavior, and the bookmark toggle.
+    - _Requirements: 6.4_
+  - [x] 4.4 Mark all required checkboxes `[x]` only after the evidence above passes, and report task IDs with requirement IDs, property IDs, commands, pass/fail counts, and files changed.
+    - _Requirements: 6.1, 6.2, 6.3, 6.4_
