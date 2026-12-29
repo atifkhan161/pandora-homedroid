@@ -125,6 +125,37 @@ export interface TmdbVideo {
   name: string;
 }
 
+export interface TmdbEpisode {
+  episodeNumber: number;
+  name: string;
+  overview: string;
+  airDate: string | null;
+  runtime: number | null;
+  stillPath: string | null;
+}
+
+export interface TmdbPersonCredit {
+  mediaType: MediaType;
+  id: number;
+  title: string;
+  posterPath: string | null;
+  year: number | null;
+  rating: number;
+  popularity: number;
+  character: string;
+}
+
+export interface TmdbPerson {
+  id: number;
+  name: string;
+  biography: string;
+  knownForDepartment: string;
+  birthday: string | null;
+  placeOfBirth: string | null;
+  profilePath: string | null;
+  credits: TmdbPersonCredit[];
+}
+
 export interface TmdbDetails extends TmdbCard {
   mediaType: MediaType;
   runtime: number | null;
@@ -560,6 +591,90 @@ export function normalizeDetails(
   };
 }
 
+export function normalizeEpisodes(raw: unknown): TmdbEpisode[] {
+  const obj = asRecord(raw);
+  const list = Array.isArray(obj.episodes) ? obj.episodes : [];
+  const seen = new Set<number>();
+  const out: TmdbEpisode[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = asRecord(item);
+    const numRaw = finiteNumber(entry.episode_number);
+    if (numRaw === null || numRaw < 0) continue;
+    const episodeNumber = Math.trunc(numRaw);
+    if (seen.has(episodeNumber)) continue;
+    seen.add(episodeNumber);
+    const nameRaw = typeof entry.name === "string" ? entry.name.trim() : "";
+    const runtimeRaw = finiteNumber(entry.runtime);
+    out.push({
+      episodeNumber,
+      name: nameRaw || `Episode ${episodeNumber}`,
+      overview: typeof entry.overview === "string" ? entry.overview.trim() : "",
+      airDate: nonEmptyString(entry.air_date),
+      runtime: runtimeRaw !== null && runtimeRaw >= 0 ? Math.trunc(runtimeRaw) : null,
+      stillPath: nonEmptyString(entry.still_path),
+    });
+  }
+  out.sort((a, b) => a.episodeNumber - b.episodeNumber);
+  return out;
+}
+
+export function normalizePerson(raw: unknown): TmdbPerson {
+  const obj = asRecord(raw);
+  const idRaw = finiteNumber(obj.id);
+  const combined = asRecord(obj.combined_credits);
+  const rawCast = Array.isArray(combined.cast) ? combined.cast : [];
+  const seen = new Set<string>();
+  const credits: TmdbPersonCredit[] = [];
+  for (const item of rawCast) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = asRecord(item);
+    const mediaType = entry.media_type === "tv" ? "tv" : entry.media_type === "movie" ? "movie" : null;
+    const cidRaw = finiteNumber(entry.id);
+    if (!mediaType || cidRaw === null || cidRaw <= 0) continue;
+    const id = Math.trunc(cidRaw);
+    const key = `${mediaType}:${id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const dateStr =
+      mediaType === "tv"
+        ? nonEmptyString(entry.first_air_date)
+        : nonEmptyString(entry.release_date);
+    const yearMatch = dateStr ? /^(\d{4})/.exec(dateStr) : null;
+    const ratingRaw = finiteNumber(entry.vote_average);
+    const popRaw = finiteNumber(entry.popularity);
+    credits.push({
+      mediaType,
+      id,
+      title:
+        (typeof entry.title === "string" && entry.title.trim()) ||
+        (typeof entry.name === "string" && entry.name.trim()) ||
+        "Untitled",
+      posterPath: nonEmptyString(entry.poster_path),
+      year: yearMatch ? Number(yearMatch[1]) : null,
+      rating: ratingRaw !== null && ratingRaw >= 0 ? ratingRaw : 0,
+      popularity: popRaw !== null && popRaw >= 0 ? popRaw : 0,
+      character: typeof entry.character === "string" ? entry.character.trim() : "",
+    });
+  }
+  credits.sort((a, b) => {
+    if (b.popularity !== a.popularity) return b.popularity - a.popularity;
+    return (b.year ?? 0) - (a.year ?? 0);
+  });
+
+  return {
+    id: idRaw !== null && idRaw > 0 ? Math.trunc(idRaw) : 0,
+    name: typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : "Unknown",
+    biography: typeof obj.biography === "string" ? obj.biography.trim() : "",
+    knownForDepartment:
+      typeof obj.known_for_department === "string" ? obj.known_for_department.trim() : "",
+    birthday: nonEmptyString(obj.birthday),
+    placeOfBirth: nonEmptyString(obj.place_of_birth),
+    profilePath: nonEmptyString(obj.profile_path),
+    credits,
+  };
+}
+
 function fingerprint(value: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < value.length; i += 1) {
@@ -881,6 +996,23 @@ export interface TmdbClientOptions extends TmdbRetryOptions {
   cache?: TtlCache<unknown>;
 }
 
+function parsePositiveInt(value: unknown, name: string): number {
+  const raw =
+    typeof value === "number"
+      ? String(value)
+      : typeof value === "string"
+        ? value.trim()
+        : "";
+  if (!/^\d+$/.test(raw)) {
+    throw new ValidationError(`${name} must be a positive integer`);
+  }
+  const num = Number(raw);
+  if (!Number.isSafeInteger(num) || num <= 0) {
+    throw new ValidationError(`${name} must be a positive integer`);
+  }
+  return num;
+}
+
 export class TmdbClient {
   private readonly credential?: string;
   private readonly fetchImpl: FetchLike;
@@ -974,5 +1106,49 @@ export class TmdbClient {
   async genres(type: MediaType): Promise<{ genres: TmdbGenre[] }> {
     const req = genresPath(type);
     return await this.cached(req, TMDB_GENRES_TTL_MS, normalizeGenres);
+  }
+
+  async recommendations(type: MediaType, id: string | number): Promise<TmdbListResponse> {
+    assertMediaType(type);
+    const validId = parsePositiveInt(id, "id");
+    const req: UpstreamRequest = {
+      path: `/3/${type}/${validId}/recommendations`,
+      params: { page: "1" },
+    };
+    return await this.cached(req, TMDB_LIST_TTL_MS, (raw) =>
+      normalizeList(raw, type),
+    );
+  }
+
+  async season(
+    tvId: string | number,
+    seasonNumber: string | number,
+  ): Promise<{ seasonNumber: number; episodes: TmdbEpisode[] }> {
+    const validId = parsePositiveInt(tvId, "id");
+    const rawSeason = typeof seasonNumber === "number" ? String(seasonNumber) : String(seasonNumber ?? "").trim();
+    if (!/^\d+$/.test(rawSeason)) {
+      throw new ValidationError("seasonNumber must be a non-negative integer");
+    }
+    const num = Number(rawSeason);
+    if (!Number.isSafeInteger(num) || num < 0 || num > 1000) {
+      throw new ValidationError("seasonNumber must be a non-negative integer");
+    }
+    const req: UpstreamRequest = {
+      path: `/3/tv/${validId}/season/${num}`,
+      params: {},
+    };
+    return await this.cached(req, TMDB_DETAILS_TTL_MS, (raw) => ({
+      seasonNumber: num,
+      episodes: normalizeEpisodes(raw),
+    }));
+  }
+
+  async person(id: string | number): Promise<TmdbPerson> {
+    const validId = parsePositiveInt(id, "id");
+    const req: UpstreamRequest = {
+      path: `/3/person/${validId}`,
+      params: { append_to_response: "combined_credits" },
+    };
+    return await this.cached(req, TMDB_DETAILS_TTL_MS, normalizePerson);
   }
 }

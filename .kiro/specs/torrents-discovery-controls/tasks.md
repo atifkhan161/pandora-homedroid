@@ -31,14 +31,14 @@
   - [x] 3.2 Update `public/js/pages/torrents.js`, `public/js/icons.js`, and `public/css/app.css`: open torrent detail sheet on card tap (outside pause/resume button), add **Add** direct magnet/URL bottom sheet, **Pause All** / **Resume All** controls, and **Alt Speed / Turtle Mode** toggle with error rollback and toasts.
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 2.1, 3.1, 3.2, 3.3, 3.4, 8.3_
 
-- [ ] 4. Implement backend TMDB recommendations, season episodes, and person endpoints (`CP48`, `CP49`, `CP50`)
-  - [ ] 4.1 Write red property tests in `tests/property/discovery.test.ts` for `CP48`, `CP49`, and `CP50`: safe trailer selection, IMDb/TMDB links, episode/person normalization, allowlisted TMDB route validation + caching, `buildEpisodeQuery`, and `filterPersonCredits`.
+- [x] 4. Implement backend TMDB recommendations, season episodes, and person endpoints (`CP48`, `CP49`, `CP50`)
+  - [x] 4.1 Write red property tests in `tests/property/discovery.test.ts` for `CP48`, `CP49`, and `CP50`: safe trailer selection, IMDb/TMDB links, episode/person normalization, allowlisted TMDB route validation + caching, `buildEpisodeQuery`, and `filterPersonCredits`.
     - _Requirements: 6.1, 6.2, 6.3, 7.1, 7.3, 7.4, 7.5, 8.1_
     - _Properties: CP48, CP49, CP50_
-  - [ ] 4.2 Extend `server/lib/tmdb.ts` and `server/routes/tmdb.ts` with `GET /api/tmdb/movie/:id/recommendations`, `GET /api/tmdb/tv/:id/recommendations`, `GET /api/tmdb/tv/:id/season/:seasonNumber`, and `GET /api/tmdb/person/:id` (5-min TTL cache, strict param validation), plus wrappers in `public/js/api.js`.
+  - [x] 4.2 Extend `server/lib/tmdb.ts` and `server/routes/tmdb.ts` with `GET /api/tmdb/movie/:id/recommendations`, `GET /api/tmdb/tv/:id/recommendations`, `GET /api/tmdb/tv/:id/season/:seasonNumber`, and `GET /api/tmdb/person/:id` (5-min TTL cache, strict param validation), plus wrappers in `public/js/api.js`.
     - _Requirements: 6.3, 7.1, 7.4, 8.1_
     - _Properties: CP49_
-  - [ ] 4.3 Implement `public/js/discovery.js` (`pickBestTrailer`, `buildExternalLinks`, `buildEpisodeQuery`, `filterPersonCredits`).
+  - [x] 4.3 Implement `public/js/discovery.js` (`pickBestTrailer`, `buildExternalLinks`, `buildEpisodeQuery`, `filterPersonCredits`).
     - _Requirements: 6.1, 6.2, 7.3, 7.5_
     - _Properties: CP48, CP50_
 

@@ -145,6 +145,18 @@ export const api = {
     apiGet(`/api/tmdb/tv/${encodeURIComponent(String(id))}`, options),
   tmdbGenres: (type, options = {}) =>
     apiGet(`/api/tmdb/genres/${encodeURIComponent(type)}`, options),
+  tmdbRecommendations: (type, id, options = {}) =>
+    apiGet(
+      `/api/tmdb/${encodeURIComponent(type)}/${encodeURIComponent(String(id))}/recommendations`,
+      options,
+    ),
+  tmdbSeason: (tvId, seasonNumber, options = {}) =>
+    apiGet(
+      `/api/tmdb/tv/${encodeURIComponent(String(tvId))}/season/${encodeURIComponent(String(seasonNumber))}`,
+      options,
+    ),
+  tmdbPerson: (id, options = {}) =>
+    apiGet(`/api/tmdb/person/${encodeURIComponent(String(id))}`, options),
 
   qbtSearch: (payload, options = {}) =>
     apiPost("/api/qbt/search", payload, options),

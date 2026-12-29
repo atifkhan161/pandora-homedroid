@@ -150,6 +150,26 @@ export async function handleTmdb(
       return errorResponse(404, "not_found", "API route not found");
     }
 
+    if (segments.length === 3) {
+      const [resource, id, sub] = segments as [string, string, string];
+      if ((resource === "movie" || resource === "tv") && sub === "recommendations") {
+        assertNoQuery(url);
+        const recs = await client.recommendations(resource, id);
+        return jsonResponse(recs);
+      }
+      return errorResponse(404, "not_found", "API route not found");
+    }
+
+    if (segments.length === 4) {
+      const [resource, id, sub, num] = segments as [string, string, string, string];
+      if (resource === "tv" && sub === "season") {
+        assertNoQuery(url);
+        const season = await client.season(id, num);
+        return jsonResponse(season);
+      }
+      return errorResponse(404, "not_found", "API route not found");
+    }
+
     if (segments.length !== 2) {
       return errorResponse(404, "not_found", "API route not found");
     }
@@ -171,6 +191,11 @@ export async function handleTmdb(
         return jsonResponse(details);
       }
       return await listRoute(client, "tv", value, url);
+    }
+    if (resource === "person") {
+      assertNoQuery(url);
+      const person = await client.person(value);
+      return jsonResponse(person);
     }
     if (resource === "genres") {
       assertNoQuery(url);
