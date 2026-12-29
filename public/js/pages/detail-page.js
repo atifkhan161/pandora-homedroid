@@ -7,11 +7,17 @@ import { iconElement } from "../icons.js";
 import { createEmptyState } from "../components/empty-state.js";
 import { createChipScroller } from "../components/chip-scroller.js";
 import { createSkeleton } from "../components/skeleton.js";
+import { createBottomSheet } from "../components/bottom-sheet.js";
 import { createTorrentSheet } from "../components/torrent-sheet.js";
 import { createBookmarkButton } from "../components/bookmark-button.js";
 import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
-import { posterTransitionName, clearActivePosterTransition } from "../components/poster-card.js";
+import { createPosterCard, posterTransitionName, clearActivePosterTransition } from "../components/poster-card.js";
+import {
+  buildEpisodeQuery,
+  buildExternalLinks,
+  pickBestTrailer,
+} from "../discovery.js";
 import {
   createToggleState,
   watchlistEntryFromDetail,
@@ -115,6 +121,7 @@ export function createDetailPage({
   let destroyed = false;
   let loadGeneration = 0;
   let torrentSheet = null;
+  let trailerSheet = null;
   let toggleState = createToggleState({ known: false });
   let bookmarkButton = null;
   let compactBookmarkButton = null;
@@ -442,7 +449,72 @@ export function createDetailPage({
     }
     body.append(overviewSection);
 
-    // Cast
+    // Quick actions: Watch Trailer + IMDb / TMDB external links
+    const trailer = pickBestTrailer(item.videos);
+    const extLinks = buildExternalLinks({
+      mediaType: kind,
+      id: item.id ?? params.id,
+      externalIds: item.externalIds,
+    });
+    if (trailer || extLinks.length > 0) {
+      const quickRow = document.createElement("div");
+      quickRow.className = "detail-quick-actions";
+      if (trailer) {
+        const trailerBtn = document.createElement("button");
+        trailerBtn.type = "button";
+        trailerBtn.className = "btn btn--sm btn--ghost detail-trailer-btn";
+        const playIcon = iconElement("play", { size: 16 });
+        if (playIcon) trailerBtn.append(playIcon);
+        trailerBtn.append(document.createTextNode("Watch Trailer"));
+        trailerBtn.addEventListener("click", () => {
+          haptic(6);
+          if (!trailerSheet) {
+            trailerSheet = createBottomSheet({
+              title: trailer.name,
+              snapPoints: ["full"],
+              className: "trailer-sheet",
+              onClose: () => {
+                trailerSheet?.setContent(null);
+              },
+            });
+          }
+          const wrap = document.createElement("div");
+          wrap.className = "trailer-wrap";
+          const frame = document.createElement("iframe");
+          frame.className = "trailer-frame";
+          frame.src = trailer.embedUrl;
+          frame.title = trailer.name;
+          frame.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+          frame.allowFullscreen = true;
+          frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+          const ext = document.createElement("a");
+          ext.className = "btn btn--ghost trailer-external";
+          ext.href = trailer.watchUrl;
+          ext.target = "_blank";
+          ext.rel = "noopener noreferrer";
+          ext.textContent = "Open on YouTube";
+          wrap.append(frame, ext);
+          trailerSheet.setTitle(trailer.name);
+          trailerSheet.setContent(wrap);
+          trailerSheet.open();
+        });
+        quickRow.append(trailerBtn);
+      }
+      for (const link of extLinks) {
+        const anchor = document.createElement("a");
+        anchor.className = "btn btn--sm btn--ghost detail-ext-link";
+        anchor.href = link.href;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        const ic = iconElement("external-link", { size: 14 });
+        if (ic) anchor.append(ic);
+        anchor.append(document.createTextNode(link.label));
+        quickRow.append(anchor);
+      }
+      body.append(quickRow);
+    }
+
+    // Cast (clickable cards -> /person/:id)
     const castList = Array.isArray(item.cast)
       ? [...item.cast]
           .filter((member) => member && typeof member.name === "string" && member.name.trim())
@@ -461,9 +533,17 @@ export function createDetailPage({
       scroller.setAttribute("aria-label", "Cast");
 
       for (const member of castList.slice(0, 20)) {
-        const card = document.createElement("div");
+        const personId = Number(member.id);
+        const card =
+          Number.isInteger(personId) && personId > 0
+            ? document.createElement("a")
+            : document.createElement("div");
         card.className = "cast-card";
         card.setAttribute("role", "listitem");
+        if (card.tagName === "A") {
+          card.href = `/person/${personId}`;
+          card.addEventListener("click", () => haptic(6));
+        }
         const name = member.name.trim();
         const avatar = castAvatar(kind, name, imageUrl(member.profilePath, "w200"));
         const nameEl = document.createElement("p");
@@ -481,12 +561,26 @@ export function createDetailPage({
       body.append(castSection);
     }
 
-    // TV seasons
+    // TV seasons + episode picker (tap episode -> S01E03 torrent search)
     const seasons = kind === "tv" ? deriveSeasons(item.seasons) : [];
     let selectedSeason = 1;
     if (seasons.length > 0) {
       const preferred = seasons.find((entry) => entry.seasonNumber >= 1);
       selectedSeason = (preferred ?? seasons[0]).seasonNumber;
+    }
+
+    function ensureTorrentSheet() {
+      if (!torrentSheet) {
+        torrentSheet = createTorrentSheet({
+          mediaType: kind,
+          title,
+          year: year || null,
+          season: selectedSeason,
+          seasons,
+          signal,
+        });
+      }
+      return torrentSheet;
     }
 
     if (kind === "tv" && seasons.length > 0) {
@@ -495,10 +589,77 @@ export function createDetailPage({
 
       const seasonHeading = document.createElement("h3");
       seasonHeading.className = "detail-section-title";
-      seasonHeading.textContent = "Seasons";
+      seasonHeading.textContent = "Seasons & Episodes";
 
       const seasonInfo = document.createElement("p");
       seasonInfo.className = "detail-season-info text-muted";
+
+      const episodesHost = document.createElement("div");
+      episodesHost.className = "detail-episodes";
+      let epGen = 0;
+
+      async function loadEpisodes(seasonNum) {
+        const myGen = ++epGen;
+        episodesHost.replaceChildren(createSkeleton({ height: 56, radius: 10 }));
+        try {
+          const data = await api.tmdbSeason(item.id ?? params.id, seasonNum, { signal });
+          if (destroyed || myGen !== epGen || signal?.aborted) return;
+          const episodes = Array.isArray(data?.episodes) ? data.episodes : [];
+          if (episodes.length === 0) {
+            episodesHost.replaceChildren();
+            return;
+          }
+          const list = document.createElement("div");
+          list.className = "episode-list";
+          for (const ep of episodes) {
+            const row = document.createElement("div");
+            row.className = "episode-row";
+            const info = document.createElement("div");
+            info.className = "episode-row__info";
+            const code = document.createElement("span");
+            code.className = "episode-row__code";
+            code.textContent = `E${String(ep.episodeNumber).padStart(2, "0")}`;
+            const epTitle = document.createElement("span");
+            epTitle.className = "episode-row__title";
+            epTitle.textContent = ep.name;
+            const epMeta = document.createElement("span");
+            epMeta.className = "episode-row__meta text-muted";
+            const mParts = [];
+            if (ep.airDate) mParts.push(formatDate(ep.airDate));
+            if (ep.runtime) mParts.push(formatRuntime(ep.runtime));
+            epMeta.textContent = mParts.join(" · ");
+            info.append(code, epTitle);
+            if (epMeta.textContent) info.append(epMeta);
+
+            const findBtn = document.createElement("button");
+            findBtn.type = "button";
+            findBtn.className = "btn btn--sm btn--ghost episode-row__find";
+            findBtn.setAttribute(
+              "aria-label",
+              `Find torrents for ${title} season ${seasonNum} episode ${ep.episodeNumber}`,
+            );
+            findBtn.textContent = "Find";
+            findBtn.addEventListener("click", () => {
+              haptic(8);
+              const queryText = buildEpisodeQuery(title, seasonNum, ep.episodeNumber);
+              ensureTorrentSheet().open({
+                title,
+                year: year || null,
+                season: seasonNum,
+                episode: ep.episodeNumber,
+                query: queryText,
+                seasons,
+              });
+            });
+            row.append(info, findBtn);
+            list.append(row);
+          }
+          episodesHost.replaceChildren(list);
+        } catch {
+          if (destroyed || myGen !== epGen) return;
+          episodesHost.replaceChildren();
+        }
+      }
 
       function updateSeasonInfo() {
         const current = seasons.find(
@@ -529,12 +690,43 @@ export function createDetailPage({
           selectedSeason = parsed;
           haptic(6);
           updateSeasonInfo();
+          void loadEpisodes(selectedSeason);
         },
       });
       updateSeasonInfo();
-      seasonSection.append(seasonHeading, seasonChips.element, seasonInfo);
+      seasonSection.append(seasonHeading, seasonChips.element, seasonInfo, episodesHost);
       body.append(seasonSection);
+      void loadEpisodes(selectedSeason);
     }
+
+    // "More Like This" horizontal recommendations carousel
+    const recsSection = document.createElement("section");
+    recsSection.className = "detail-section detail-recs";
+    recsSection.hidden = true;
+    const recsHeading = document.createElement("h3");
+    recsHeading.className = "detail-section-title";
+    recsHeading.textContent = "More Like This";
+    const recsScroller = document.createElement("div");
+    recsScroller.className = "recs-scroller";
+    recsSection.append(recsHeading, recsScroller);
+    body.append(recsSection);
+
+    void api
+      .tmdbRecommendations(kind, item.id ?? params.id, { signal })
+      .then((res) => {
+        if (destroyed || signal?.aborted) return;
+        const rows = Array.isArray(res?.results) ? res.results.slice(0, 12) : [];
+        if (rows.length === 0) return;
+        const frag = document.createDocumentFragment();
+        for (const row of rows) {
+          frag.append(createPosterCard(row, { mediaType: kind, viewTransition: false }));
+        }
+        recsScroller.replaceChildren(frag);
+        recsSection.hidden = false;
+      })
+      .catch(() => {
+        // Hide gracefully when unavailable.
+      });
 
     // ---- Sticky Find Torrents CTA -------------------------------------------
     const cta = document.createElement("div");
@@ -562,20 +754,11 @@ export function createDetailPage({
     ctaButton.append(ctaLabel);
     ctaButton.addEventListener("click", () => {
       haptic(8);
-      if (!torrentSheet) {
-        torrentSheet = createTorrentSheet({
-          mediaType: kind,
-          title,
-          year: year || null,
-          season: selectedSeason,
-          seasons,
-          signal,
-        });
-      }
-      torrentSheet.open({
+      ensureTorrentSheet().open({
         title,
         year: year || null,
         season: selectedSeason,
+        episode: null,
         seasons,
       });
     });
@@ -661,6 +844,10 @@ export function createDetailPage({
     if (torrentSheet) {
       torrentSheet.destroy();
       torrentSheet = null;
+    }
+    if (trailerSheet) {
+      trailerSheet.destroy();
+      trailerSheet = null;
     }
   }
 

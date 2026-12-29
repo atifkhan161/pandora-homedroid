@@ -42,17 +42,17 @@
     - _Requirements: 6.1, 6.2, 7.3, 7.5_
     - _Properties: CP48, CP50_
 
-- [ ] 5. Build trailer sheet, recommendations, TV episode picker, and `/person/:id` page (`CP51`)
-  - [ ] 5.1 Write red tests for `CP51` in `tests/property/frontend.test.ts` (`/person/:id` digit-only route matching) and `tests/property/pwa.test.ts` (`APP_SHELL` coverage for all new JS modules and `VERSION > 12`, `/api/qbt/*` network-only).
+- [x] 5. Build trailer sheet, recommendations, TV episode picker, and `/person/:id` page (`CP51`)
+  - [x] 5.1 Write red tests for `CP51` in `tests/property/frontend.test.ts` (`/person/:id` digit-only route matching) and `tests/property/pwa.test.ts` (`APP_SHELL` coverage for all new JS modules and `VERSION > 12`, `/api/qbt/*` network-only).
     - _Requirements: 7.5, 8.2, 8.3_
     - _Properties: CP51_
-  - [ ] 5.2 Update `public/js/pages/detail-page.js` and `public/css/app.css`: **Watch Trailer** button opening a lazy YouTube embed bottom sheet + external link, IMDb/TMDB external link chips, horizontal **"More Like This"** recommendations carousel (gracefully hidden on error/empty), clickable cast cards linking to `/person/:id`, and TV season episode list with per-episode **Find** buttons (`Title S01E03`).
+  - [x] 5.2 Update `public/js/pages/detail-page.js` and `public/css/app.css`: **Watch Trailer** button opening a lazy YouTube embed bottom sheet + external link, IMDb/TMDB external link chips, horizontal **"More Like This"** recommendations carousel (gracefully hidden on error/empty), clickable cast cards linking to `/person/:id`, and TV season episode list with per-episode **Find** buttons (`Title S01E03`).
     - _Requirements: 6.1, 6.2, 6.4, 6.5, 7.2, 7.3, 8.3_
     - _Properties: CP48, CP50_
-  - [ ] 5.3 Implement `public/js/pages/person.js` and register `/person/:id` in `public/js/router.js` and `public/js/app.js` (five bottom tabs unchanged; `All` / `Movies` / `TV` segmented credit filter; clickable poster grid).
+  - [x] 5.3 Implement `public/js/pages/person.js` and register `/person/:id` in `public/js/router.js` and `public/js/app.js` (five bottom tabs unchanged; `All` / `Movies` / `TV` segmented credit filter; clickable poster grid).
     - _Requirements: 7.5, 8.3_
     - _Properties: CP51_
-  - [ ] 5.4 Update `public/sw.js` to add `/js/torrents-meta.js`, `/js/discovery.js`, `/js/components/torrent-detail-sheet.js`, and `/js/pages/person.js` to `APP_SHELL` and bump `VERSION` to `pandora-v13`.
+  - [x] 5.4 Update `public/sw.js` to add `/js/torrents-meta.js`, `/js/discovery.js`, `/js/components/torrent-detail-sheet.js`, and `/js/pages/person.js` to `APP_SHELL` and bump `VERSION` to `pandora-v13`.
     - _Requirements: 8.2_
     - _Properties: CP51_
 

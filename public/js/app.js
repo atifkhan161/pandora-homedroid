@@ -10,6 +10,7 @@ import { createTvDetailPage } from "./pages/tv-detail.js";
 import { createTorrentsPage } from "./pages/torrents.js";
 import { createSettingsPage } from "./pages/settings.js";
 import { createWatchlistPage } from "./pages/watchlist.js";
+import { createPersonPage } from "./pages/person.js";
 import { iconElement } from "./icons.js";
 import { activeTabFor } from "./components/tab-bar.js";
 import { prefersReducedMotion } from "./components/transitions.js";
@@ -21,6 +22,7 @@ const TITLE_BY_PAGE = {
   search: "Search",
   "movie-detail": "Movie",
   "tv-detail": "TV Show",
+  person: "Person",
   watchlist: "Watchlist",
   torrents: "Torrents",
   settings: "Settings",
@@ -63,6 +65,7 @@ function buildPages() {
     search: (context) => createSearchPage(context),
     "movie-detail": (context) => createMovieDetailPage(context),
     "tv-detail": (context) => createTvDetailPage(context),
+    person: (context) => createPersonPage(context),
     watchlist: (context) => createWatchlistPage(context),
     torrents: (context) => createTorrentsPage(context),
     settings: (context) => createSettingsPage(context),
@@ -149,7 +152,7 @@ function boot() {
       const isDetail =
         match.page === "movie-detail" || match.page === "tv-detail";
       shell.setTitle(title);
-      shell.setBack(false);
+      shell.setBack(match.page === "person");
       shell.setHeaderHidden(isDetail);
       shell.setDetailRoute(isDetail);
       shell.setTabBarHidden(isDetail);

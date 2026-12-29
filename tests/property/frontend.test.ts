@@ -339,3 +339,14 @@ describe("frontend helpers — format.js and route-filter maps (R5.4–R7.3 foun
     );
   });
 });
+
+describe("CP51 — person route matching (R7.5)", () => {
+  test("CP51/R7.5: /person/:id matches only digit IDs", () => {
+    expect(matchRoute("/person/287")).toMatchObject({
+      page: "person",
+      params: { id: "287" },
+    });
+    expect(matchRoute("/person/abc").page).toBe("not-found");
+    expect(matchRoute("/person/287/extra").page).toBe("not-found");
+  });
+});

@@ -132,3 +132,20 @@ describe("CP42 — native UX polish service worker policy (R7.1)", () => {
     expect(version as number).toBeGreaterThan(10);
   });
 });
+
+describe("CP51 — torrents & discovery service worker policy (R8.2)", () => {
+  test("CP51/R8.2: APP_SHELL includes new torrent/discovery modules and VERSION > 12", () => {
+    const entries = new Set(precacheEntries());
+    for (const mod of [
+      "/js/torrents-meta.js",
+      "/js/discovery.js",
+      "/js/components/torrent-detail-sheet.js",
+      "/js/pages/person.js",
+    ]) {
+      expect(entries.has(mod)).toBe(true);
+    }
+    const version = serviceWorkerVersion();
+    expect(version).not.toBeNull();
+    expect(version as number).toBeGreaterThan(12);
+  });
+});
