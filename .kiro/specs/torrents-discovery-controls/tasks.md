@@ -76,14 +76,14 @@
     - _Requirements: 9.2, 9.3, 9.4, 10.1, 11.1, 11.2, 11.3, 13.5_
     - _Properties: CP52, CP54_
 
-- [ ] 8. Build `/collection/:id`, "Surprise Me" picker, and `/calendar` view (`CP55`, `CP56`, `CP57`)
-  - [ ] 8.1 Write red property tests for `CP55` and `CP56` in `tests/property/smart-discovery.test.ts` (Surprise Me empty/non-repeat invariants, Release Calendar chronological filtering/partial failures) and `CP57` in `tests/property/frontend.test.ts` and `tests/property/pwa.test.ts` (`/collection/:id` and `/calendar` route matching, `APP_SHELL` precache coverage).
+- [x] 8. Build `/collection/:id`, "Surprise Me" picker, and `/calendar` view (`CP55`, `CP56`, `CP57`)
+  - [x] 8.1 Write red property tests for `CP55` and `CP56` in `tests/property/smart-discovery.test.ts` (Surprise Me empty/non-repeat invariants, Release Calendar chronological filtering/partial failures) and `CP57` in `tests/property/frontend.test.ts` and `tests/property/pwa.test.ts` (`/collection/:id` and `/calendar` route matching, `APP_SHELL` precache coverage).
     - _Requirements: 10.3, 12.1, 12.2, 12.3, 13.1, 13.2, 13.3, 13.4, 13.5_
     - _Properties: CP55, CP56, CP57_
-  - [ ] 8.2 Implement `public/js/pages/collection.js` and `public/js/pages/calendar.js`; register `/collection/:id` and `/calendar` in `public/js/router.js` and `public/js/app.js` (keeping the five-tab bottom bar unchanged, adding Calendar header action on `/watchlist`); add **Surprise Me** quick-pick sheet button to `public/js/pages/browse.js` and `public/js/pages/watchlist.js`.
+  - [x] 8.2 Implement `public/js/pages/collection.js` and `public/js/pages/calendar.js`; register `/collection/:id` and `/calendar` in `public/js/router.js` and `public/js/app.js` (keeping the five-tab bottom bar unchanged, adding Calendar header action on `/watchlist`); add **Surprise Me** quick-pick sheet button to `public/js/pages/browse.js` and `public/js/pages/watchlist.js`.
     - _Requirements: 10.3, 12.1, 12.2, 12.3, 13.1, 13.2, 13.3, 13.4, 13.5_
     - _Properties: CP55, CP56, CP57_
-  - [ ] 8.3 Update `public/sw.js` `APP_SHELL` to include `/js/smart-discovery.js`, `/js/pages/collection.js`, and `/js/pages/calendar.js`, and keep `VERSION` bumped beyond `pandora-v12`.
+  - [x] 8.3 Update `public/sw.js` `APP_SHELL` to include `/js/smart-discovery.js`, `/js/pages/collection.js`, and `/js/pages/calendar.js`, and keep `VERSION` bumped beyond `pandora-v12`.
     - _Requirements: 13.5_
     - _Properties: CP57_
 

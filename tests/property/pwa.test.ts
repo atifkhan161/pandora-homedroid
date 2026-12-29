@@ -149,3 +149,19 @@ describe("CP51 — torrents & discovery service worker policy (R8.2)", () => {
     expect(version as number).toBeGreaterThan(12);
   });
 });
+
+describe("CP57 — smarter discovery service worker policy (R13.5)", () => {
+  test("CP57/R13.5: APP_SHELL includes smart-discovery, collection, and calendar modules", () => {
+    const entries = new Set(precacheEntries());
+    for (const mod of [
+      "/js/smart-discovery.js",
+      "/js/pages/collection.js",
+      "/js/pages/calendar.js",
+    ]) {
+      expect(entries.has(mod)).toBe(true);
+    }
+    const version = serviceWorkerVersion();
+    expect(version).not.toBeNull();
+    expect(version as number).toBeGreaterThan(12);
+  });
+});

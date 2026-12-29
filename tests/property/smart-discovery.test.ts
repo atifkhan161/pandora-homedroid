@@ -12,6 +12,8 @@ import type { FetchLike } from "../../server/lib/http.ts";
 import {
   normalizeWatchRegion,
   sanitizePowerDiscoverFilters,
+  pickSurpriseItem,
+  buildReleaseCalendar,
   // @ts-expect-error - plain JS frontend module (no type declarations)
 } from "../../public/js/smart-discovery.js";
 
@@ -166,5 +168,50 @@ describe("CP54 — Power Discover allowlist & disjoint genre sets (R11.1, R11.2,
     expect(() => listPath("movie", "discover", { "with_runtime.lte": "5" })).toThrow();
     expect(() => listPath("movie", "discover", { with_original_language: "ENGLISH" })).toThrow();
     expect(() => listPath("movie", "discover", { watch_region: "USA" })).toThrow();
+  });
+});
+
+describe("CP55 — Surprise Me random picker (R12.1–R12.3)", () => {
+  test("CP55/R12.1-R12.3: returns null on empty, stays in pool, and avoids repeating lastKey when length >= 2", () => {
+    expect(pickSurpriseItem([])).toBeNull();
+    const pool = [
+      { id: 1, mediaType: "movie", title: "One" },
+      { id: 2, mediaType: "movie", title: "Two" },
+      { id: 3, mediaType: "tv", title: "Three" },
+    ];
+    fc.assert(
+      fc.property(
+        fc.constantFrom("movie:1", "movie:2", "tv:3"),
+        fc.double({ min: 0, max: 0.99999, noNaN: true }),
+        (lastKey, r) => {
+          const picked = pickSurpriseItem(pool, { lastKey, random: () => r });
+          expect(picked).not.toBeNull();
+          expect(pool.includes(picked)).toBe(true);
+          expect(`${picked.mediaType}:${picked.id}`).not.toBe(lastKey);
+        },
+      ),
+    );
+  });
+});
+
+describe("CP56 — Watchlist Release Calendar (R13.1–R13.4)", () => {
+  test("CP56/R13.1-R13.2: keeps only dates >= todayIso sorted ascending chronologically", () => {
+    const groups = buildReleaseCalendar(
+      [
+        { mediaType: "movie", id: 1, title: "Past", releaseDate: "2026-12-01" },
+        { mediaType: "movie", id: 2, title: "Later", releaseDate: "2027-02-15" },
+        {
+          mediaType: "tv",
+          id: 3,
+          title: "Next Ep",
+          nextEpisodeToAir: { seasonNumber: 2, episodeNumber: 3, name: "Drop", airDate: "2027-01-05" },
+        },
+        null,
+      ],
+      { todayIso: "2026-12-30" },
+    );
+    expect(groups.map((g: { date: string }) => g.date)).toEqual(["2027-01-05", "2027-02-15"]);
+    expect(groups[0].entries[0].subtitle).toBe("S02E03 · Drop");
+    expect(groups[1].entries[0].title).toBe("Later");
   });
 });

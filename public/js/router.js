@@ -53,6 +53,17 @@ export const ROUTES = Object.freeze([
     segmentRules: Object.freeze({ id: { pattern: DIGIT_ID } }),
   }),
   Object.freeze({
+    name: "collection",
+    pattern: "/collection/:id",
+    page: "collection",
+    segmentRules: Object.freeze({ id: { pattern: DIGIT_ID } }),
+  }),
+  Object.freeze({
+    name: "calendar",
+    pattern: "/calendar",
+    page: "calendar",
+  }),
+  Object.freeze({
     name: "watchlist",
     pattern: "/watchlist",
     page: "watchlist",

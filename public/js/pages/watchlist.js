@@ -6,8 +6,11 @@ import { createSegmented } from "../components/segmented.js";
 import { createEmptyState } from "../components/empty-state.js";
 import { createPosterCard } from "../components/poster-card.js";
 import { createPosterGridSkeleton } from "../components/skeleton.js";
+import { createBottomSheet } from "../components/bottom-sheet.js";
 import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
+import { imageUrl } from "../format.js";
+import { pickSurpriseItem } from "../smart-discovery.js";
 import {
   WATCHLIST_FILTERS,
   filterWatchlist,
@@ -52,7 +55,76 @@ export function createWatchlistPage({ signal } = {}) {
     },
   });
   toolbar.append(segmented.element);
+
+  const surpriseBtn = document.createElement("button");
+  surpriseBtn.type = "button";
+  surpriseBtn.className = "btn btn--sm btn--ghost watchlist-surprise-btn";
+  const spark = iconElement("sparkles", { size: 16 });
+  if (spark) surpriseBtn.append(spark);
+  surpriseBtn.append(document.createTextNode("Surprise me"));
+  toolbar.append(surpriseBtn);
   section.append(toolbar, content);
+
+  let lastSurpriseKey = null;
+  const surpriseSheet = createBottomSheet({
+    title: "Surprise Pick",
+    snapPoints: ["full"],
+    className: "surprise-sheet",
+  });
+
+  function showSurprisePick() {
+    const pool = filterWatchlist(items, filterKey);
+    if (pool.length === 0) {
+      showToast("No saved titles in this filter.");
+      return;
+    }
+    const picked = pickSurpriseItem(pool, { lastKey: lastSurpriseKey });
+    if (!picked) return;
+    lastSurpriseKey = watchlistKey(picked);
+    const wrap = document.createElement("div");
+    wrap.className = "surprise-card";
+    const posterUrl = imageUrl(picked.posterPath, "w342");
+    if (posterUrl) {
+      const img = document.createElement("img");
+      img.className = "surprise-card__poster";
+      img.src = posterUrl;
+      img.alt = picked.title;
+      wrap.append(img);
+    }
+    const titleEl = document.createElement("h3");
+    titleEl.className = "surprise-card__title";
+    titleEl.textContent = picked.title || "Untitled";
+    const metaEl = document.createElement("p");
+    metaEl.className = "text-muted surprise-card__meta";
+    const bits = [];
+    if (picked.year) bits.push(String(picked.year));
+    if (Number(picked.rating) > 0) bits.push(`★ ${Number(picked.rating).toFixed(1)}`);
+    metaEl.textContent = bits.join(" · ");
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "surprise-card__actions";
+    const again = document.createElement("button");
+    again.type = "button";
+    again.className = "btn btn--ghost";
+    again.textContent = "Pick another";
+    again.addEventListener("click", () => {
+      haptic(6);
+      showSurprisePick();
+    });
+    const openLink = document.createElement("a");
+    openLink.className = "btn btn--primary";
+    openLink.href = `/${picked.mediaType}/${picked.id}`;
+    openLink.textContent = "Open";
+    openLink.addEventListener("click", () => surpriseSheet.close());
+    actionsRow.append(again, openLink);
+    wrap.append(titleEl, metaEl, actionsRow);
+    surpriseSheet.setContent(wrap);
+    surpriseSheet.open();
+  }
+
+  surpriseBtn.addEventListener("click", () => {
+    haptic(6);
+    showSurprisePick();
+  });
 
   function renderState(panel) {
     const wrap = document.createElement("div");
@@ -311,6 +383,7 @@ export function createWatchlistPage({ signal } = {}) {
     destroyed = true;
     generation += 1;
     removeButtons = new Map();
+    surpriseSheet.destroy();
   }
 
   void load();

@@ -10,7 +10,7 @@
  * bump VERSION so installed clients refresh their precache.
  */
 
-const VERSION = "pandora-v13";
+const VERSION = "pandora-v14";
 const SHELL_CACHE = `${VERSION}-shell`;
 const TMDB_API_CACHE = `${VERSION}-tmdb-api`;
 const IMAGE_CACHE = `${VERSION}-tmdb-images`;
@@ -39,6 +39,7 @@ const APP_SHELL = [
   "/js/ux.js",
   "/js/torrents-meta.js",
   "/js/discovery.js",
+  "/js/smart-discovery.js",
   "/js/components/app-shell.js",
   "/js/components/tab-bar.js",
   "/js/components/app-header.js",
@@ -63,6 +64,8 @@ const APP_SHELL = [
   "/js/pages/movie-detail.js",
   "/js/pages/tv-detail.js",
   "/js/pages/person.js",
+  "/js/pages/collection.js",
+  "/js/pages/calendar.js",
   "/js/pages/watchlist.js",
   "/js/pages/torrents.js",
   "/js/pages/settings.js",

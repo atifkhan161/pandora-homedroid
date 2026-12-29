@@ -5,6 +5,9 @@ import { createChipScroller } from "../components/chip-scroller.js";
 import { createBottomSheet } from "../components/bottom-sheet.js";
 import { createEmptyState } from "../components/empty-state.js";
 import { haptic } from "../components/haptics.js";
+import { iconElement } from "../icons.js";
+import { showToast } from "../components/toast.js";
+import { imageUrl } from "../format.js";
 import {
   BROWSE_FILTERS,
   DISCOVER_SORTS,
@@ -22,6 +25,7 @@ import {
   PROVIDER_OPTIONS,
   RUNTIME_OPTIONS,
   normalizeWatchRegion,
+  pickSurpriseItem,
 } from "../smart-discovery.js";
 
 // Remember Discover filters and browse list cache across navigations.
@@ -157,6 +161,81 @@ export function createBrowsePage({
   });
 
   section.append(list.element);
+
+  // ---- Surprise Me quick-pick sheet ---------------------------------------
+  let lastSurpriseKey = null;
+  const surpriseSheet = createBottomSheet({
+    title: "Surprise Pick",
+    snapPoints: ["full"],
+    className: "surprise-sheet",
+  });
+
+  function showSurprisePick() {
+    const pool = list.getState()?.items ?? [];
+    if (pool.length === 0) {
+      showToast("Wait for titles to load first.");
+      return;
+    }
+    const picked = pickSurpriseItem(
+      pool.map((item) => ({ ...item, mediaType })),
+      { lastKey: lastSurpriseKey },
+    );
+    if (!picked) return;
+    lastSurpriseKey = `${mediaType}:${picked.id}`;
+    const wrap = document.createElement("div");
+    wrap.className = "surprise-card";
+    const posterUrl = imageUrl(picked.posterPath, "w342");
+    if (posterUrl) {
+      const img = document.createElement("img");
+      img.className = "surprise-card__poster";
+      img.src = posterUrl;
+      img.alt = picked.title;
+      wrap.append(img);
+    }
+    const titleEl = document.createElement("h3");
+    titleEl.className = "surprise-card__title";
+    titleEl.textContent = picked.title || "Untitled";
+    const metaEl = document.createElement("p");
+    metaEl.className = "text-muted surprise-card__meta";
+    const bits = [];
+    if (picked.year) bits.push(String(picked.year));
+    if (Number(picked.rating) > 0) bits.push(`★ ${Number(picked.rating).toFixed(1)}`);
+    metaEl.textContent = bits.join(" · ");
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "surprise-card__actions";
+    const again = document.createElement("button");
+    again.type = "button";
+    again.className = "btn btn--ghost";
+    again.textContent = "Pick another";
+    again.addEventListener("click", () => {
+      haptic(6);
+      showSurprisePick();
+    });
+    const openLink = document.createElement("a");
+    openLink.className = "btn btn--primary";
+    openLink.href = `/${mediaType}/${picked.id}`;
+    openLink.textContent = "Open";
+    openLink.addEventListener("click", () => surpriseSheet.close());
+    actionsRow.append(again, openLink);
+    wrap.append(titleEl, metaEl, actionsRow);
+    surpriseSheet.setContent(wrap);
+    surpriseSheet.open();
+  }
+
+  const surpriseRow = document.createElement("div");
+  surpriseRow.className = "browse-surprise-row";
+  const surpriseBtn = document.createElement("button");
+  surpriseBtn.type = "button";
+  surpriseBtn.className = "btn btn--sm btn--ghost browse-surprise-btn";
+  const sparkIcon = iconElement("sparkles", { size: 16 });
+  if (sparkIcon) surpriseBtn.append(sparkIcon);
+  surpriseBtn.append(document.createTextNode("Surprise me"));
+  surpriseBtn.addEventListener("click", () => {
+    haptic(6);
+    showSurprisePick();
+  });
+  surpriseRow.append(surpriseBtn);
+  section.insertBefore(surpriseRow, list.element);
 
   // ---- Discover bottom sheet ----------------------------------------------
   const sheet = createBottomSheet({
@@ -532,6 +611,7 @@ export function createBrowsePage({
   function cleanup() {
     list.destroy();
     sheet.destroy();
+    surpriseSheet.destroy();
   }
 
   return {

@@ -11,6 +11,8 @@ import { createTorrentsPage } from "./pages/torrents.js";
 import { createSettingsPage } from "./pages/settings.js";
 import { createWatchlistPage } from "./pages/watchlist.js";
 import { createPersonPage } from "./pages/person.js";
+import { createCollectionPage } from "./pages/collection.js";
+import { createCalendarPage } from "./pages/calendar.js";
 import { iconElement } from "./icons.js";
 import { activeTabFor } from "./components/tab-bar.js";
 import { prefersReducedMotion } from "./components/transitions.js";
@@ -23,6 +25,8 @@ const TITLE_BY_PAGE = {
   "movie-detail": "Movie",
   "tv-detail": "TV Show",
   person: "Person",
+  collection: "Collection",
+  calendar: "Calendar",
   watchlist: "Watchlist",
   torrents: "Torrents",
   settings: "Settings",
@@ -38,6 +42,17 @@ function createWatchlistAction() {
   link.setAttribute("aria-label", "Watchlist");
   link.title = "Watchlist";
   const iconNode = iconElement("bookmark", { size: 22 });
+  if (iconNode) link.append(iconNode);
+  return link;
+}
+
+function createCalendarAction() {
+  const link = document.createElement("a");
+  link.className = "icon-button app-header__action";
+  link.href = "/calendar";
+  link.setAttribute("aria-label", "Release calendar");
+  link.title = "Release calendar";
+  const iconNode = iconElement("calendar", { size: 22 });
   if (iconNode) link.append(iconNode);
   return link;
 }
@@ -66,6 +81,8 @@ function buildPages() {
     "movie-detail": (context) => createMovieDetailPage(context),
     "tv-detail": (context) => createTvDetailPage(context),
     person: (context) => createPersonPage(context),
+    collection: (context) => createCollectionPage(context),
+    calendar: (context) => createCalendarPage(context),
     watchlist: (context) => createWatchlistPage(context),
     torrents: (context) => createTorrentsPage(context),
     settings: (context) => createSettingsPage(context),
@@ -152,12 +169,20 @@ function boot() {
       const isDetail =
         match.page === "movie-detail" || match.page === "tv-detail";
       shell.setTitle(title);
-      shell.setBack(match.page === "person");
+      shell.setBack(
+        match.page === "person" ||
+          match.page === "collection" ||
+          match.page === "calendar",
+      );
       shell.setHeaderHidden(isDetail);
       shell.setDetailRoute(isDetail);
       shell.setTabBarHidden(isDetail);
       shell.setActions(
-        WATCHLIST_ACTION_PAGES.has(match.page) ? createWatchlistAction() : null,
+        WATCHLIST_ACTION_PAGES.has(match.page)
+          ? createWatchlistAction()
+          : match.page === "watchlist"
+            ? createCalendarAction()
+            : null,
       );
       shell.setActiveTab(match.path);
       shell.announce(`${title} loaded`);

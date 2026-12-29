@@ -350,3 +350,15 @@ describe("CP51 — person route matching (R7.5)", () => {
     expect(matchRoute("/person/287/extra").page).toBe("not-found");
   });
 });
+
+describe("CP57 — collection and calendar routes (R10.3, R13.1)", () => {
+  test("CP57/R10.3-R13.1: /collection/:id matches digits only and /calendar matches cleanly", () => {
+    expect(matchRoute("/collection/726871")).toMatchObject({
+      page: "collection",
+      params: { id: "726871" },
+    });
+    expect(matchRoute("/collection/dune").page).toBe("not-found");
+    expect(matchRoute("/calendar").page).toBe("calendar");
+    expect(TAB_ITEMS.length).toBe(5);
+  });
+});
