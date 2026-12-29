@@ -4,6 +4,7 @@ import { MOVIE_FILTERS, TV_FILTERS } from "./format.js";
 import { createPosterCard } from "./components/poster-card.js";
 import { createPosterSkeleton } from "./components/skeleton.js";
 import { haptic } from "./components/haptics.js";
+import { sanitizePowerDiscoverFilters } from "./smart-discovery.js";
 
 export const MAX_PAGE = 500;
 
@@ -45,17 +46,27 @@ export const RATING_OPTIONS = Object.freeze([
 
 export const DISCOVER_DEFAULTS = Object.freeze({
   genres: Object.freeze([]),
+  excludeGenres: Object.freeze([]),
   year: "",
   rating: "",
   sort: "popularity.desc",
+  maxRuntime: "",
+  language: "",
+  watchProvider: "",
+  watchRegion: "US",
 });
 
 export function createDiscoverState() {
   return {
     genres: [],
+    excludeGenres: [],
     year: "",
     rating: "",
     sort: "popularity.desc",
+    maxRuntime: "",
+    language: "",
+    watchProvider: "",
+    watchRegion: "US",
   };
 }
 
@@ -240,6 +251,16 @@ export function buildDiscoverQuery(type, filters = {}) {
 
   const sort = normalizeSort(mediaType, input.sort);
   if (sort !== undefined) out.sort_by = sort;
+
+  const power = sanitizePowerDiscoverFilters(input);
+  delete power.with_genres;
+  Object.assign(out, power);
+  if (out.with_genres && out.without_genres) {
+    const inc = new Set(out.with_genres.split(","));
+    const exc = out.without_genres.split(",").filter((id) => !inc.has(id));
+    if (exc.length > 0) out.without_genres = exc.join(",");
+    else delete out.without_genres;
+  }
 
   return out;
 }

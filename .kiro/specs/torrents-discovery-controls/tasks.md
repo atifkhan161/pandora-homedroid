@@ -65,14 +65,14 @@
   - [ ] 6.3 Update `README.md`, `AGENTS.md`, and `docs/PLAN.md` with the new API routes, modules, `/person/:id`, and `pandora-v13` cache version, then mark tasks `[x]` only after all evidence passes.
     - _Requirements: 8.6_
 
-- [ ] 7. Add "Where to Watch" providers, Movie Collections, and Power Discover filters (`CP52`, `CP53`, `CP54`)
-  - [ ] 7.1 Write red property tests in `tests/property/smart-discovery.test.ts` for `CP52`, `CP53`, and `CP54`: watch-provider normalization/region validation/caching, collection sorting and movie `collection` metadata, and Power Discover allowlist + disjoint `with_genres`/`without_genres` filtering (extend `tests/property/tmdb.test.ts` for new Discover params).
+- [x] 7. Add "Where to Watch" providers, Movie Collections, and Power Discover filters (`CP52`, `CP53`, `CP54`)
+  - [x] 7.1 Write red property tests in `tests/property/smart-discovery.test.ts` for `CP52`, `CP53`, and `CP54`: watch-provider normalization/region validation/caching, collection sorting and movie `collection` metadata, and Power Discover allowlist + disjoint `with_genres`/`without_genres` filtering (extend `tests/property/tmdb.test.ts` for new Discover params).
     - _Requirements: 9.1, 9.2, 9.4, 10.1, 10.2, 10.4, 11.1, 11.2, 11.4_
     - _Properties: CP52, CP53, CP54_
-  - [ ] 7.2 Extend `server/lib/settings.ts`, `server/routes/settings.ts`, `server/lib/tmdb.ts`, and `server/routes/tmdb.ts` with persisted `watchRegion` preference (default `"US"`), `GET /api/tmdb/:mediaType/:id/watch-providers`, `GET /api/tmdb/collection/:id`, movie `collection` and TV `nextEpisodeToAir` fields in `normalizeDetails`, and Power Discover allowlist params (`with_runtime.lte`, `with_original_language`, `without_genres`, `with_watch_providers`, `watch_region`); add wrappers in `public/js/api.js`.
+  - [x] 7.2 Extend `server/lib/settings.ts`, `server/routes/settings.ts`, `server/lib/tmdb.ts`, and `server/routes/tmdb.ts` with persisted `watchRegion` preference (default `"US"`), `GET /api/tmdb/:mediaType/:id/watch-providers`, `GET /api/tmdb/collection/:id`, movie `collection` and TV `nextEpisodeToAir` fields in `normalizeDetails`, and Power Discover allowlist params (`with_runtime.lte`, `with_original_language`, `without_genres`, `with_watch_providers`, `watch_region`); add wrappers in `public/js/api.js`.
     - _Requirements: 9.1, 9.2, 10.1, 10.2, 10.4, 11.1, 11.4_
     - _Properties: CP52, CP53, CP54_
-  - [ ] 7.3 Implement `public/js/smart-discovery.js` (`normalizeWatchRegion`, `sanitizePowerDiscoverFilters`, `pickSurpriseItem`, `buildReleaseCalendar`), add **Watch region** control in `public/js/pages/settings.js`, render Stream/Rent/Buy chips + franchise link on `public/js/pages/detail-page.js`, and extend the Discover bottom sheet in `public/js/pages/browse.js` / `public/js/list.js`.
+  - [x] 7.3 Implement `public/js/smart-discovery.js` (`normalizeWatchRegion`, `sanitizePowerDiscoverFilters`, `pickSurpriseItem`, `buildReleaseCalendar`), add **Watch region** control in `public/js/pages/settings.js`, render Stream/Rent/Buy chips + franchise link on `public/js/pages/detail-page.js`, and extend the Discover bottom sheet in `public/js/pages/browse.js` / `public/js/list.js`.
     - _Requirements: 9.2, 9.3, 9.4, 10.1, 11.1, 11.2, 11.3, 13.5_
     - _Properties: CP52, CP54_
 

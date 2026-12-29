@@ -55,6 +55,11 @@ export const MOVIE_DISCOVER_PARAMS = [
   "primary_release_year",
   "vote_average.gte",
   "sort_by",
+  "with_runtime.lte",
+  "with_original_language",
+  "without_genres",
+  "with_watch_providers",
+  "watch_region",
 ] as const;
 
 export const TV_DISCOVER_PARAMS = [
@@ -63,6 +68,11 @@ export const TV_DISCOVER_PARAMS = [
   "first_air_date_year",
   "vote_average.gte",
   "sort_by",
+  "with_runtime.lte",
+  "with_original_language",
+  "without_genres",
+  "with_watch_providers",
+  "watch_region",
 ] as const;
 
 export interface TmdbAuth {
@@ -156,6 +166,39 @@ export interface TmdbPerson {
   credits: TmdbPersonCredit[];
 }
 
+export interface TmdbCollectionSummary {
+  id: number;
+  name: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+}
+
+export interface TmdbCollection extends TmdbCollectionSummary {
+  overview: string;
+  parts: TmdbCard[];
+}
+
+export interface TmdbNextEpisode {
+  seasonNumber: number;
+  episodeNumber: number;
+  name: string;
+  airDate: string | null;
+}
+
+export interface TmdbProviderItem {
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+
+export interface TmdbWatchProviders {
+  region: string;
+  link: string | null;
+  flatrate: TmdbProviderItem[];
+  rent: TmdbProviderItem[];
+  buy: TmdbProviderItem[];
+}
+
 export interface TmdbDetails extends TmdbCard {
   mediaType: MediaType;
   runtime: number | null;
@@ -164,6 +207,9 @@ export interface TmdbDetails extends TmdbCard {
   externalIds: TmdbExternalIds;
   seasons: TmdbSeason[];
   videos: TmdbVideo[];
+  releaseDate: string | null;
+  collection: TmdbCollectionSummary | null;
+  nextEpisodeToAir: TmdbNextEpisode | null;
 }
 
 export class TmdbNotConfiguredError extends AppError {
@@ -282,6 +328,41 @@ function validateDiscoverValue(
         throw new ValidationError(
           `sort_by must be one of: ${allowed.join(", ")}`,
         );
+      }
+      return value;
+    }
+    case "with_runtime.lte": {
+      if (!/^\d+$/.test(value)) {
+        throw new ValidationError("with_runtime.lte must be an integer between 15 and 600");
+      }
+      const rt = Number(value);
+      if (!Number.isInteger(rt) || rt < 15 || rt > 600) {
+        throw new ValidationError("with_runtime.lte must be between 15 and 600");
+      }
+      return String(rt);
+    }
+    case "with_original_language": {
+      if (!/^[a-z]{2}$/.test(value)) {
+        throw new ValidationError("with_original_language must be a 2-letter lowercase ISO code");
+      }
+      return value;
+    }
+    case "without_genres":
+    case "with_watch_providers": {
+      if (!/^\d+(?:,\d+)*$/.test(value) || value.length > 500) {
+        throw new ValidationError(`${key} must be comma-separated positive ids`);
+      }
+      for (const part of value.split(",")) {
+        const id = Number(part);
+        if (!Number.isSafeInteger(id) || id < 1) {
+          throw new ValidationError(`${key} must be comma-separated positive ids`);
+        }
+      }
+      return value;
+    }
+    case "watch_region": {
+      if (!/^[A-Z]{2}$/.test(value)) {
+        throw new ValidationError("watch_region must be a 2-letter uppercase ISO code");
       }
       return value;
     }
@@ -579,6 +660,36 @@ export function normalizeDetails(
     };
   });
 
+  const rawCol = asRecord(obj.belongs_to_collection);
+  const colId = finiteNumber(rawCol.id);
+  const collection: TmdbCollectionSummary | null =
+    type === "movie" && colId !== null && colId > 0
+      ? {
+          id: Math.trunc(colId),
+          name: typeof rawCol.name === "string" && rawCol.name.trim() ? rawCol.name.trim() : "Collection",
+          posterPath: nonEmptyString(rawCol.poster_path),
+          backdropPath: nonEmptyString(rawCol.backdrop_path),
+        }
+      : null;
+
+  const rawNext = asRecord(obj.next_episode_to_air);
+  const nextEpNum = finiteNumber(rawNext.episode_number);
+  const nextSeasonNum = finiteNumber(rawNext.season_number);
+  const nextEpisodeToAir: TmdbNextEpisode | null =
+    type === "tv" && nextEpNum !== null
+      ? {
+          seasonNumber: nextSeasonNum !== null ? Math.trunc(nextSeasonNum) : 0,
+          episodeNumber: Math.trunc(nextEpNum),
+          name: typeof rawNext.name === "string" ? rawNext.name.trim() : "",
+          airDate: nonEmptyString(rawNext.air_date),
+        }
+      : null;
+
+  const releaseDate =
+    type === "tv"
+      ? nonEmptyString(obj.first_air_date)
+      : nonEmptyString(obj.release_date);
+
   return {
     ...card,
     mediaType: type,
@@ -588,6 +699,83 @@ export function normalizeDetails(
     externalIds,
     seasons,
     videos,
+    releaseDate,
+    collection,
+    nextEpisodeToAir,
+  };
+}
+
+function normalizeProviderList(raw: unknown): TmdbProviderItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const out: TmdbProviderItem[] = [];
+  for (const item of raw) {
+    const entry = asRecord(item);
+    const idRaw = finiteNumber(entry.provider_id);
+    if (idRaw === null || idRaw <= 0) continue;
+    const id = Math.trunc(idRaw);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name:
+        typeof entry.provider_name === "string" && entry.provider_name.trim()
+          ? entry.provider_name.trim()
+          : `Provider ${id}`,
+      logoPath: nonEmptyString(entry.logo_path),
+    });
+  }
+  return out;
+}
+
+export function normalizeWatchProviders(
+  raw: unknown,
+  regionInput = "US",
+): TmdbWatchProviders {
+  const upper = String(regionInput ?? "US").trim().toUpperCase();
+  const region = /^[A-Z]{2}$/.test(upper) ? upper : "US";
+  const obj = asRecord(raw);
+  const results = asRecord(obj.results);
+  const bucket = asRecord(results[region]);
+  const link = nonEmptyString(bucket.link);
+  return {
+    region,
+    link: link && /^https:\/\//i.test(link) ? link : null,
+    flatrate: normalizeProviderList(bucket.flatrate),
+    rent: normalizeProviderList(bucket.rent),
+    buy: normalizeProviderList(bucket.buy),
+  };
+}
+
+export function normalizeCollection(raw: unknown): TmdbCollection {
+  const obj = asRecord(raw);
+  const idRaw = finiteNumber(obj.id);
+  const rawParts = Array.isArray(obj.parts) ? obj.parts : [];
+  const partsWithDate = rawParts
+    .map((part) => {
+      const p = asRecord(part);
+      return {
+        card: normalizeCard(part, "movie"),
+        releaseDate: nonEmptyString(p.release_date),
+      };
+    })
+    .filter((entry) => entry.card.id > 0);
+  partsWithDate.sort((a, b) => {
+    if (a.releaseDate && b.releaseDate) {
+      return a.releaseDate.localeCompare(b.releaseDate);
+    }
+    if (a.releaseDate) return -1;
+    if (b.releaseDate) return 1;
+    return a.card.id - b.card.id;
+  });
+
+  return {
+    id: idRaw !== null && idRaw > 0 ? Math.trunc(idRaw) : 0,
+    name: typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : "Collection",
+    overview: typeof obj.overview === "string" ? obj.overview.trim() : "",
+    posterPath: nonEmptyString(obj.poster_path),
+    backdropPath: nonEmptyString(obj.backdrop_path),
+    parts: partsWithDate.map((entry) => entry.card),
   };
 }
 
@@ -1150,5 +1338,34 @@ export class TmdbClient {
       params: { append_to_response: "combined_credits" },
     };
     return await this.cached(req, TMDB_DETAILS_TTL_MS, normalizePerson);
+  }
+
+  async watchProviders(
+    type: MediaType,
+    id: string | number,
+    region = "US",
+  ): Promise<TmdbWatchProviders> {
+    assertMediaType(type);
+    const validId = parsePositiveInt(id, "id");
+    const upper = String(region ?? "US").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(upper)) {
+      throw new ValidationError("region must be a 2-letter ISO code");
+    }
+    const req: UpstreamRequest = {
+      path: `/3/${type}/${validId}/watch/providers`,
+      params: {},
+    };
+    return await this.cached(req, TMDB_GENRES_TTL_MS, (raw) =>
+      normalizeWatchProviders(raw, upper),
+    );
+  }
+
+  async collection(id: string | number): Promise<TmdbCollection> {
+    const validId = parsePositiveInt(id, "id");
+    const req: UpstreamRequest = {
+      path: `/3/collection/${validId}`,
+      params: {},
+    };
+    return await this.cached(req, TMDB_DETAILS_TTL_MS, normalizeCollection);
   }
 }

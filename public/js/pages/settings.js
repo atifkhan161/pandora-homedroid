@@ -9,6 +9,7 @@ import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
 import { iconElement } from "../icons.js";
 import { isSettingsDirty } from "../ux.js";
+import { DEFAULT_WATCH_REGION, WATCH_REGION_OPTIONS, normalizeWatchRegion } from "../smart-discovery.js";
 
 // ---- Pure helpers (DOM-free, property-tested by pages.test.ts) -------------
 
@@ -601,6 +602,40 @@ export function createSettingsPage({ signal } = {}) {
     qbtCard.body.append(qbtActions);
 
     // ---- Appearance card --------------------------------------------------
+    const regionCard = createCard({
+      title: "Watch region",
+      description:
+        "Choose your country for Where to Watch streaming badges and Discover provider filters.",
+    });
+    const regionSelect = document.createElement("select");
+    regionSelect.className = "select settings-region-select";
+    regionSelect.name = "watchRegion";
+    regionSelect.setAttribute("aria-label", "Watch region");
+    for (const opt of WATCH_REGION_OPTIONS) {
+      const el = document.createElement("option");
+      el.value = opt.code;
+      el.textContent = opt.label;
+      regionSelect.append(el);
+    }
+    regionSelect.value = normalizeWatchRegion(view?.watchRegion ?? DEFAULT_WATCH_REGION);
+    regionSelect.addEventListener("change", async () => {
+      if (destroyed) return;
+      haptic(6);
+      try {
+        const updated = await api.saveSettings(
+          { watchRegion: regionSelect.value },
+          { signal: signal ?? undefined },
+        );
+        if (destroyed) return;
+        if (updated && typeof updated === "object") view = updated;
+        showToast(`Watch region set to ${regionSelect.value}`, { type: "success" });
+      } catch (err) {
+        if (destroyed) return;
+        showToast(err?.message || "Could not save watch region", { type: "error" });
+      }
+    });
+    regionCard.body.append(regionSelect);
+
     const themeCard = createCard({
       title: "Appearance",
       description:
@@ -759,7 +794,7 @@ export function createSettingsPage({ signal } = {}) {
       void save();
     });
 
-    form.append(tmdbCard.card, qbtCard.card, themeCard.card, saveBar);
+    form.append(tmdbCard.card, qbtCard.card, regionCard.card, themeCard.card, saveBar);
     section.replaceChildren(form);
     updateDirtyState();
   }

@@ -34,6 +34,7 @@ export const ENV_NAMES: Record<FieldName, string> = {
 };
 
 export const DEFAULT_QBT_URL = "http://127.0.0.1:8081";
+export const DEFAULT_WATCH_REGION = "US";
 
 const SECRET_FIELDS: ReadonlySet<FieldName> = new Set<FieldName>([
   "tmdbCredential",
@@ -47,9 +48,11 @@ export interface Settings {
   qbtApiKey?: string;
   qbtUsername?: string;
   qbtPassword?: string;
+  watchRegion?: string;
 }
 
 export interface SettingsPatch extends Partial<Record<FieldName, string>> {
+  watchRegion?: string;
   clear?: Partial<Record<FieldName, boolean>>;
 }
 
@@ -66,7 +69,8 @@ export interface SettingsFieldView {
 
 export interface SettingsView {
   fields: Record<FieldName, SettingsFieldView>;
-  defaults: { qbtUrl: string };
+  defaults: { qbtUrl: string; watchRegion: string };
+  watchRegion: string;
 }
 
 export interface ResolvedSettings {
@@ -75,6 +79,7 @@ export interface ResolvedSettings {
   qbtApiKey?: string;
   qbtUsername?: string;
   qbtPassword?: string;
+  watchRegion: string;
 }
 
 export interface SettingsStoreOptions {
@@ -117,6 +122,9 @@ function sanitizeLoaded(raw: unknown): Settings {
   for (const field of FIELD_NAMES) {
     const value = obj[field];
     if (typeof value === "string" && value !== "") result[field] = value;
+  }
+  if (typeof obj.watchRegion === "string" && /^[A-Z]{2}$/.test(obj.watchRegion)) {
+    result.watchRegion = obj.watchRegion;
   }
   return result;
 }
@@ -180,6 +188,9 @@ function serializeSettings(settings: Settings): string {
     const value = settings[field];
     if (value !== undefined && value !== "") ordered[field] = value;
   }
+  if (settings.watchRegion && /^[A-Z]{2}$/.test(settings.watchRegion)) {
+    ordered.watchRegion = settings.watchRegion;
+  }
   return `${JSON.stringify(ordered, null, 2)}\n`;
 }
 
@@ -229,6 +240,16 @@ export function saveSettings(
     if (raw.trim() === "") continue;
     next[field] = normalizeFieldValue(field, raw);
   }
+  if (patch.watchRegion !== undefined) {
+    if (typeof patch.watchRegion !== "string") {
+      throw new ValidationError("watchRegion must be a 2-letter ISO code");
+    }
+    const upper = patch.watchRegion.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(upper)) {
+      throw new ValidationError("watchRegion must be a 2-letter ISO code");
+    }
+    next.watchRegion = upper;
+  }
 
   writeSettingsFile(next, opts);
   return next;
@@ -273,7 +294,15 @@ export function maskedView(opts: SettingsStoreOptions = {}): SettingsView {
       };
     }
   }
-  return { fields, defaults: { qbtUrl: DEFAULT_QBT_URL } };
+  const watchRegion =
+    saved.watchRegion && /^[A-Z]{2}$/.test(saved.watchRegion)
+      ? saved.watchRegion
+      : DEFAULT_WATCH_REGION;
+  return {
+    fields,
+    defaults: { qbtUrl: DEFAULT_QBT_URL, watchRegion: DEFAULT_WATCH_REGION },
+    watchRegion,
+  };
 }
 
 export function resolveSettings(
@@ -281,9 +310,14 @@ export function resolveSettings(
 ): ResolvedSettings {
   const env = opts.env ?? process.env;
   const saved = loadSettings(opts);
+  const watchRegion =
+    saved.watchRegion && /^[A-Z]{2}$/.test(saved.watchRegion)
+      ? saved.watchRegion
+      : DEFAULT_WATCH_REGION;
   const result: ResolvedSettings = {
     qbtUrl:
       resolveField("qbtUrl", saved, env).value ?? DEFAULT_QBT_URL,
+    watchRegion,
   };
   const tmdbCredential = resolveField("tmdbCredential", saved, env).value;
   const qbtApiKey = resolveField("qbtApiKey", saved, env).value;

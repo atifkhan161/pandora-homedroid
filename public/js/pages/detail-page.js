@@ -514,6 +514,76 @@ export function createDetailPage({
       body.append(quickRow);
     }
 
+    // Movie Collection / Franchise link
+    if (kind === "movie" && item.collection && item.collection.id > 0) {
+      const colLink = document.createElement("a");
+      colLink.className = "detail-collection-link";
+      colLink.href = `/collection/${item.collection.id}`;
+      const ic = iconElement("layers", { size: 18 });
+      if (ic) colLink.append(ic);
+      const txt = document.createElement("span");
+      txt.textContent = `Part of ${item.collection.name}`;
+      const chev = iconElement("chevron-right", { size: 18 });
+      colLink.append(txt);
+      if (chev) colLink.append(chev);
+      colLink.addEventListener("click", () => haptic(6));
+      body.append(colLink);
+    }
+
+    // "Where to Watch" providers (gracefully hidden if empty/error)
+    const providersSection = document.createElement("section");
+    providersSection.className = "detail-section detail-providers";
+    providersSection.hidden = true;
+    body.append(providersSection);
+
+    void api
+      .tmdbWatchProviders(kind, item.id ?? params.id, undefined, { signal })
+      .then((res) => {
+        if (destroyed || signal?.aborted) return;
+        const groups = [
+          { label: "Stream", items: Array.isArray(res?.flatrate) ? res.flatrate : [] },
+          { label: "Rent", items: Array.isArray(res?.rent) ? res.rent : [] },
+          { label: "Buy", items: Array.isArray(res?.buy) ? res.buy : [] },
+        ].filter((g) => g.items.length > 0);
+        if (groups.length === 0) return;
+
+        const heading = document.createElement("h3");
+        heading.className = "detail-section-title";
+        heading.textContent = `Where to Watch (${res.region || "US"})`;
+        providersSection.append(heading);
+
+        for (const group of groups) {
+          const row = document.createElement("div");
+          row.className = "provider-group";
+          const lbl = document.createElement("span");
+          lbl.className = "provider-group__label text-muted";
+          lbl.textContent = group.label;
+          const chips = document.createElement("div");
+          chips.className = "provider-group__chips";
+          for (const prov of group.items.slice(0, 8)) {
+            const chip = document.createElement("span");
+            chip.className = "detail-chip";
+            chip.textContent = prov.name;
+            chips.append(chip);
+          }
+          row.append(lbl, chips);
+          providersSection.append(row);
+        }
+        if (res.link) {
+          const attr = document.createElement("a");
+          attr.className = "provider-attr text-muted";
+          attr.href = res.link;
+          attr.target = "_blank";
+          attr.rel = "noopener noreferrer";
+          attr.textContent = "Data via TMDB / JustWatch";
+          providersSection.append(attr);
+        }
+        providersSection.hidden = false;
+      })
+      .catch(() => {
+        // Hide gracefully on error.
+      });
+
     // Cast (clickable cards -> /person/:id)
     const castList = Array.isArray(item.cast)
       ? [...item.cast]

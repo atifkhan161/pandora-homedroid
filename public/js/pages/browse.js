@@ -17,6 +17,12 @@ import {
   discoverQueryKey,
 } from "../list.js";
 import { createBoundedCache } from "../ux.js";
+import {
+  LANGUAGE_OPTIONS,
+  PROVIDER_OPTIONS,
+  RUNTIME_OPTIONS,
+  normalizeWatchRegion,
+} from "../smart-discovery.js";
 
 // Remember Discover filters and browse list cache across navigations.
 const browseListCache = createBoundedCache(12);
@@ -28,9 +34,14 @@ const discoverStates = {
 function copyDiscoverState(state) {
   return {
     genres: [...state.genres],
+    excludeGenres: [...(state.excludeGenres ?? [])],
     year: state.year,
     rating: state.rating,
     sort: state.sort,
+    maxRuntime: state.maxRuntime ?? "",
+    language: state.language ?? "",
+    watchProvider: state.watchProvider ?? "",
+    watchRegion: state.watchRegion ?? "US",
   };
 }
 
@@ -232,6 +243,76 @@ export function createBrowsePage({
   });
   sortSection.append(sortLabel, sortSelect);
 
+  // Exclude genres
+  const excludeSection = document.createElement("div");
+  excludeSection.className = "discover-section";
+  const excludeLabel = document.createElement("span");
+  excludeLabel.className = "discover-label";
+  excludeLabel.textContent = "Exclude genres";
+  const excludeChips = document.createElement("div");
+  excludeChips.className = "discover-genres";
+  excludeSection.append(excludeLabel, excludeChips);
+
+  // Max runtime
+  const runtimeSection = document.createElement("label");
+  runtimeSection.className = "discover-section";
+  const runtimeLabel = document.createElement("span");
+  runtimeLabel.className = "discover-label";
+  runtimeLabel.textContent = "Max runtime";
+  const runtimeSelect = document.createElement("select");
+  runtimeSelect.className = "select discover-runtime";
+  runtimeSelect.setAttribute("aria-label", "Max runtime");
+  for (const opt of RUNTIME_OPTIONS) {
+    const el = document.createElement("option");
+    el.value = opt.value;
+    el.textContent = opt.label;
+    runtimeSelect.append(el);
+  }
+  runtimeSelect.addEventListener("change", () => {
+    draft.maxRuntime = runtimeSelect.value;
+  });
+  runtimeSection.append(runtimeLabel, runtimeSelect);
+
+  // Original language
+  const langSection = document.createElement("label");
+  langSection.className = "discover-section";
+  const langLabel = document.createElement("span");
+  langLabel.className = "discover-label";
+  langLabel.textContent = "Original language";
+  const langSelect = document.createElement("select");
+  langSelect.className = "select discover-language";
+  langSelect.setAttribute("aria-label", "Original language");
+  for (const opt of LANGUAGE_OPTIONS) {
+    const el = document.createElement("option");
+    el.value = opt.value;
+    el.textContent = opt.label;
+    langSelect.append(el);
+  }
+  langSelect.addEventListener("change", () => {
+    draft.language = langSelect.value;
+  });
+  langSection.append(langLabel, langSelect);
+
+  // Streaming provider
+  const providerSection = document.createElement("label");
+  providerSection.className = "discover-section";
+  const providerLabel = document.createElement("span");
+  providerLabel.className = "discover-label";
+  providerLabel.textContent = "Streaming provider";
+  const providerSelect = document.createElement("select");
+  providerSelect.className = "select discover-provider";
+  providerSelect.setAttribute("aria-label", "Streaming provider");
+  for (const opt of PROVIDER_OPTIONS) {
+    const el = document.createElement("option");
+    el.value = opt.value;
+    el.textContent = opt.label;
+    providerSelect.append(el);
+  }
+  providerSelect.addEventListener("change", () => {
+    draft.watchProvider = providerSelect.value;
+  });
+  providerSection.append(providerLabel, providerSelect);
+
   // Actions
   const actions = document.createElement("div");
   actions.className = "discover-actions";
@@ -249,6 +330,10 @@ export function createBrowsePage({
   actions.append(resetButton, applyButton);
   form.append(
     genreSection,
+    excludeSection,
+    runtimeSection,
+    langSection,
+    providerSection,
     yearSection,
     ratingSection,
     sortSection,
@@ -258,6 +343,7 @@ export function createBrowsePage({
 
   function renderGenreChips() {
     genreChips.replaceChildren();
+    excludeChips.replaceChildren();
     if (genresStatus === "loading" || genresStatus === "idle") {
       const loading = document.createElement("span");
       loading.className = "discover-hint text-muted";
@@ -302,12 +388,31 @@ export function createBrowsePage({
           draft.genres = draft.genres.filter((id) => id !== genre.id);
         } else {
           draft.genres = [...draft.genres, genre.id];
+          draft.excludeGenres = (draft.excludeGenres ?? []).filter((id) => id !== genre.id);
         }
-        const nowSelected = draft.genres.includes(genre.id);
-        chip.classList.toggle("is-active", nowSelected);
-        chip.setAttribute("aria-pressed", String(nowSelected));
+        renderGenreChips();
       });
       genreChips.append(chip);
+
+      const exChip = document.createElement("button");
+      exChip.type = "button";
+      exChip.className = "chip discover-genre discover-genre--exclude";
+      exChip.textContent = genre.name;
+      exChip.dataset.excludeGenreId = String(genre.id);
+      const excluded = (draft.excludeGenres ?? []).includes(genre.id);
+      exChip.classList.toggle("is-active", excluded);
+      exChip.setAttribute("aria-pressed", String(excluded));
+      exChip.addEventListener("click", () => {
+        haptic(6);
+        if ((draft.excludeGenres ?? []).includes(genre.id)) {
+          draft.excludeGenres = draft.excludeGenres.filter((id) => id !== genre.id);
+        } else {
+          draft.excludeGenres = [...(draft.excludeGenres ?? []), genre.id];
+          draft.genres = draft.genres.filter((id) => id !== genre.id);
+        }
+        renderGenreChips();
+      });
+      excludeChips.append(exChip);
     }
   }
 
@@ -319,6 +424,15 @@ export function createBrowsePage({
     sortSelect.value = DISCOVER_SORTS[mediaType].includes(draft.sort)
       ? draft.sort
       : DISCOVER_SORTS[mediaType][0];
+    runtimeSelect.value = RUNTIME_OPTIONS.some((o) => o.value === (draft.maxRuntime ?? ""))
+      ? (draft.maxRuntime ?? "")
+      : "";
+    langSelect.value = LANGUAGE_OPTIONS.some((o) => o.value === (draft.language ?? ""))
+      ? (draft.language ?? "")
+      : "";
+    providerSelect.value = PROVIDER_OPTIONS.some((o) => o.value === (draft.watchProvider ?? ""))
+      ? (draft.watchProvider ?? "")
+      : "";
     renderGenreChips();
   }
 
@@ -356,8 +470,13 @@ export function createBrowsePage({
 
   function commitDraft() {
     discoverState.genres = [...draft.genres];
+    discoverState.excludeGenres = [...(draft.excludeGenres ?? [])];
     discoverState.year = String(draft.year ?? "").trim();
     discoverState.rating = String(draft.rating ?? "");
+    discoverState.maxRuntime = String(draft.maxRuntime ?? "");
+    discoverState.language = String(draft.language ?? "");
+    discoverState.watchProvider = String(draft.watchProvider ?? "");
+    discoverState.watchRegion = normalizeWatchRegion(draft.watchRegion ?? discoverState.watchRegion);
     discoverState.sort = DISCOVER_SORTS[mediaType].includes(draft.sort)
       ? draft.sort
       : DISCOVER_SORTS[mediaType][0];

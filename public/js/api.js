@@ -157,6 +157,16 @@ export const api = {
     ),
   tmdbPerson: (id, options = {}) =>
     apiGet(`/api/tmdb/person/${encodeURIComponent(String(id))}`, options),
+  tmdbWatchProviders: (type, id, region, options = {}) =>
+    apiGet(
+      withQuery(
+        `/api/tmdb/${encodeURIComponent(type)}/${encodeURIComponent(String(id))}/watch-providers`,
+        region ? { region } : {},
+      ),
+      options,
+    ),
+  tmdbCollection: (id, options = {}) =>
+    apiGet(`/api/tmdb/collection/${encodeURIComponent(String(id))}`, options),
 
   qbtSearch: (payload, options = {}) =>
     apiPost("/api/qbt/search", payload, options),

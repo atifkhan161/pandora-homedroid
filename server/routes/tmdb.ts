@@ -133,7 +133,8 @@ export async function handleTmdb(
     }
     const segments = rest.split("/").map(decodeSegment);
 
-    const credential = resolveSettings({ env: ctx.env }).tmdbCredential;
+    const resolvedSettings = resolveSettings({ env: ctx.env });
+    const credential = resolvedSettings.tmdbCredential;
     const retry: TmdbRetryOptions = { ...ctx.retry };
     if (ctx.timeoutMs !== undefined) retry.timeoutMs = ctx.timeoutMs;
     const client = new TmdbClient({
@@ -156,6 +157,12 @@ export async function handleTmdb(
         assertNoQuery(url);
         const recs = await client.recommendations(resource, id);
         return jsonResponse(recs);
+      }
+      if ((resource === "movie" || resource === "tv") && sub === "watch-providers") {
+        assertAllowedQuery(url, ["region"]);
+        const region = url.searchParams.get("region") ?? resolvedSettings.watchRegion;
+        const providers = await client.watchProviders(resource, id, region);
+        return jsonResponse(providers);
       }
       return errorResponse(404, "not_found", "API route not found");
     }
@@ -196,6 +203,11 @@ export async function handleTmdb(
       assertNoQuery(url);
       const person = await client.person(value);
       return jsonResponse(person);
+    }
+    if (resource === "collection") {
+      assertNoQuery(url);
+      const collection = await client.collection(value);
+      return jsonResponse(collection);
     }
     if (resource === "genres") {
       assertNoQuery(url);

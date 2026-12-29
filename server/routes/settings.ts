@@ -50,6 +50,12 @@ function parsePatch(body: unknown): SettingsPatch {
       patch[field] = value;
     }
   }
+  if (obj.watchRegion !== undefined) {
+    if (typeof obj.watchRegion !== "string") {
+      throw new ValidationError("watchRegion must be a string");
+    }
+    patch.watchRegion = obj.watchRegion;
+  }
   if (obj.clear !== undefined) {
     if (
       !obj.clear ||
