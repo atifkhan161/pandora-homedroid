@@ -1287,12 +1287,18 @@ describe("qBittorrent routes with stubbed fetch", () => {
         dlspeed: 2048,
         upspeed: 512,
         eta: 300,
+        ratio: 0,
+        savePath: "",
+        magnetUri: "",
+        addedOn: null,
+        tracker: "",
       },
     ]);
     expect(body.transfer).toEqual({
       downloadSpeed: 12000,
       uploadSpeed: 3000,
       freeSpace: 987654321,
+      altSpeedEnabled: false,
     });
   });
 
@@ -1326,7 +1332,7 @@ describe("qBittorrent routes with stubbed fetch", () => {
 
     const badAction = await callQbtRoute(
       "POST",
-      "/api/qbt/torrents/abc123/delete",
+      "/api/qbt/torrents/abc123/unknown",
       undefined,
       { fetchImpl },
     );

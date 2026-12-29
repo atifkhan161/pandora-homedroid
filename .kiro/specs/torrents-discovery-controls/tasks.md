@@ -57,7 +57,7 @@
     - _Properties: CP51_
 
 - [ ] 6. Verify all checks, real-browser flows, and sync documentation
-  - [ ] 6.1 Run `bun test`, `bun run typecheck`, JS syntax checks for every `public/js/**/*.js`, and `bun run build`.
+  - [x] 6.1 Run `bun test`, `bun run typecheck`, JS syntax checks for every `public/js/**/*.js`, and `bun run build`.
     - _Requirements: 8.4_
     - _Properties: CP43, CP44, CP45, CP46, CP47, CP48, CP49, CP50, CP51_
   - [ ] 6.2 Verify in real Chrome via `ego-browser` against local stubs at 390×844, 360×800, 430×932, 768, and 1280 px: delete confirm, torrent detail sheet/file toggles/copy magnet, direct magnet add, Pause/Resume All, Turtle Mode, quality/size filter pills, smart fallback (offer + auto once), trailer sheet, IMDb/TMDB links, recommendations carousel, TV episode `S01E03` search, `/person/:id`, ≥ 44×44 targets, ≥ 16 px inputs, five-tab bar intact, reduced motion, and zero console errors.

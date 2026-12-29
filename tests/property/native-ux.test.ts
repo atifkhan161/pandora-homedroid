@@ -420,7 +420,7 @@ describe("Native UX regression checks (R1.1, R2.8, R4.2, R5.1)", () => {
     ).text();
     expect(appSource).toContain("shell.setHeaderHidden(isDetail)");
     expect(appSource).toContain("shell.setDetailRoute(isDetail)");
-    expect(appSource).toContain("shell.setBack(false)");
+    expect(appSource).toContain('shell.setBack(match.page === "person")');
   });
 
   test("R2.8 regression: clearing Search produces empty URL params and defaults type to movie", () => {
