@@ -1,5 +1,6 @@
 import { MOVIE_FILTER_KEYS, TV_FILTER_KEYS } from "./format.js";
 import { runViewTransition } from "./components/transitions.js";
+import { classifyNavDirection } from "./ux.js";
 
 const DIGIT_ID = /^\d+$/;
 const DEFAULT_MOVIES_FILTER = "trending-week";
@@ -313,6 +314,14 @@ export function createRouter({
 
     currentCleanup = typeof cleanup === "function" ? cleanup : null;
 
+    if (typeof onRouteChange === "function") {
+      try {
+        onRouteChange(match, { direction });
+      } catch (err) {
+        console.error("onRouteChange failed", err);
+      }
+    }
+
     await runViewTransition(
       () => {
         outlet.replaceChildren(element);
@@ -338,14 +347,6 @@ export function createRouter({
         globalThis.basecoat.initAll();
       } catch (err) {
         console.error("Basecoat init failed", err);
-      }
-    }
-
-    if (typeof onRouteChange === "function") {
-      try {
-        onRouteChange(match, { direction });
-      } catch (err) {
-        console.error("onRouteChange failed", err);
       }
     }
   }
@@ -397,8 +398,16 @@ export function createRouter({
       win.history.pushState(state, "", nextHref);
     }
     lastIndex = nextIdx;
+    const nextDirection =
+      direction ??
+      classifyNavDirection({
+        from: currentMatch?.page,
+        to: match.page,
+        historyAction: "push",
+        replace: replaceMode,
+      });
     void renderCurrent({
-      direction: direction ?? (replaceMode ? "none" : "push"),
+      direction: nextDirection,
       restoreScroll: false,
     });
   }
@@ -417,7 +426,13 @@ export function createRouter({
     }
     saveCurrentScroll();
     const nextIdx = readIndex();
-    const direction = nextIdx < lastIndex ? "pop" : "push";
+    const nextMatch = matchRoute(currentLocationKey(win));
+    const direction = classifyNavDirection({
+      from: currentMatch?.page,
+      to: nextMatch.page,
+      historyAction: nextIdx < lastIndex ? "pop" : "push",
+      replace: false,
+    });
     lastIndex = nextIdx;
     void renderCurrent({ direction, restoreScroll: true });
   }

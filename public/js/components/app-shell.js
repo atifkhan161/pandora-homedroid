@@ -4,6 +4,9 @@ import { createAppHeader } from "./app-header.js";
 import { createTabBar } from "./tab-bar.js";
 import { iconElement } from "../icons.js";
 import { initToasts, showToast } from "./toast.js";
+import { INSTALL_COOLDOWN_MS, shouldShowInstallBanner } from "../ux.js";
+
+const INSTALL_DISMISSED_KEY = "pandora-install-dismissed-at";
 
 export function createAppShell({ doc = document, onBack, onNavigate } = {}) {
   const win = doc.defaultView ?? window;
@@ -79,12 +82,16 @@ export function createAppShell({ doc = document, onBack, onNavigate } = {}) {
 
   // ---- Install banner -----------------------------------------------------
   let deferredPrompt = null;
-  let installDismissed = false;
+  let isDetailRoute = false;
+  let dismissedAt = null;
   try {
-    installDismissed =
-      win.sessionStorage?.getItem("pandora-install-dismissed") === "1";
+    const raw = win.localStorage?.getItem(INSTALL_DISMISSED_KEY);
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) dismissedAt = parsed;
+    }
   } catch {
-    installDismissed = false;
+    dismissedAt = null;
   }
 
   function isStandalone() {
@@ -101,13 +108,23 @@ export function createAppShell({ doc = document, onBack, onNavigate } = {}) {
   }
 
   function showInstallBanner() {
-    if (!installBanner || !deferredPrompt || installDismissed || isStandalone()) {
+    if (!installBanner || !deferredPrompt) return;
+    if (
+      !shouldShowInstallBanner({
+        isStandalone: isStandalone(),
+        isDetailRoute,
+        dismissedAt,
+        now: Date.now(),
+        ttlMs: INSTALL_COOLDOWN_MS,
+      })
+    ) {
+      hideInstallBanner();
       return;
     }
     const iconNode = iconElement("download-cloud", { size: 18 });
     const text = doc.createElement("span");
     text.className = "install-banner__text";
-    text.textContent = "Install Pandora for a full-screen app";
+    text.textContent = "Install Pandora app";
 
     const installButton = doc.createElement("button");
     installButton.type = "button";
@@ -137,9 +154,9 @@ export function createAppShell({ doc = document, onBack, onNavigate } = {}) {
     dismissButton.setAttribute("aria-label", "Dismiss install prompt");
     dismissButton.innerHTML = iconElement("x", { size: 18 })?.outerHTML ?? "×";
     dismissButton.addEventListener("click", () => {
-      installDismissed = true;
+      dismissedAt = Date.now();
       try {
-        win.sessionStorage?.setItem("pandora-install-dismissed", "1");
+        win.localStorage?.setItem(INSTALL_DISMISSED_KEY, String(dismissedAt));
       } catch {
         // ignore storage failures
       }
@@ -207,6 +224,22 @@ export function createAppShell({ doc = document, onBack, onNavigate } = {}) {
     if (tabBarRoot) tabBarRoot.hidden = hide;
     shellEl?.classList.toggle("tab-hidden", hide);
   }
+  function setHeaderHidden(hidden) {
+    const hide = Boolean(hidden);
+    if (header.element) header.element.hidden = hide;
+    if (headerRoot) headerRoot.hidden = hide;
+    shellEl?.classList.toggle("header-hidden", hide);
+  }
+  function setDetailRoute(isDetail) {
+    isDetailRoute = Boolean(isDetail);
+    shellEl?.classList.toggle("is-detail", isDetailRoute);
+    doc.documentElement.classList.toggle("is-detail", isDetailRoute);
+    if (isDetailRoute) {
+      hideInstallBanner();
+    } else if (deferredPrompt) {
+      showInstallBanner();
+    }
+  }
 
   function destroy() {
     if (announceTimer !== null) clearTimeout(announceTimer);
@@ -226,6 +259,8 @@ export function createAppShell({ doc = document, onBack, onNavigate } = {}) {
     setActions,
     setActiveTab,
     setTabBarHidden,
+    setHeaderHidden,
+    setDetailRoute,
     showUpdateToast,
     destroy,
     isOffline: () => offline,

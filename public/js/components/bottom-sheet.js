@@ -1,9 +1,14 @@
 // Native-feeling bottom sheet backed by <dialog>.
-// Drag handle, snap points (full / half), swipe-to-dismiss, focus trap,
-// Escape/backdrop close, body scroll lock, and keyboard-aware sizing.
+// Drag handle/header/body-top swipe, snap points (full / half), velocity
+// flick-to-dismiss, proportional backdrop fade, slide-down exit animation,
+// calm initial focus, Escape/backdrop close, body scroll lock, and
+// keyboard-aware sizing.
 import { icon } from "../icons.js";
+import { resolveSheetDrag } from "../ux.js";
+import { prefersReducedMotion } from "./transitions.js";
 
 let sheetCounter = 0;
+const CLOSE_ANIMATION_MS = 220;
 
 export function createBottomSheet({
   title = "",
@@ -20,6 +25,7 @@ export function createBottomSheet({
   const dialog = doc.createElement("dialog");
   dialog.className = `bottom-sheet${className ? ` ${className}` : ""}`;
   dialog.id = sheetId;
+  dialog.tabIndex = -1;
   dialog.setAttribute("aria-labelledby", `${sheetId}-title`);
   dialog.dataset.snap = allowedSnaps.includes("half") ? "half" : "full";
 
@@ -51,6 +57,8 @@ export function createBottomSheet({
 
   let lastFocus = null;
   let openState = false;
+  let closing = false;
+  let closeTimer = null;
   let drag = null;
   let viewport = null;
 
@@ -94,25 +102,20 @@ export function createBottomSheet({
     dialog.dataset.snap = snap;
   }
 
-  function open() {
-    if (openState) return;
-    lastFocus = doc.activeElement;
-    doc.documentElement.classList.add("sheet-open");
-    if (!dialog.isConnected) doc.body.append(dialog);
-    dialog.classList.add("is-open");
-    dialog.style.transform = "";
-    if (allowedSnaps.includes("half")) setSnap("half");
-    else setSnap("full");
-    if (!dialog.open) dialog.showModal();
-    openState = true;
-    attachViewport();
+  function clearCloseTimer() {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
   }
 
-  function close() {
-    if (!openState) return;
+  function finalizeClose() {
+    clearCloseTimer();
+    closing = false;
     openState = false;
-    dialog.classList.remove("is-open", "is-dragging");
+    dialog.classList.remove("is-open", "is-dragging", "is-closing");
     dialog.style.transform = "";
+    dialog.style.removeProperty("--sheet-backdrop-opacity");
     drag = null;
     detachViewport();
     if (dialog.open) dialog.close();
@@ -125,37 +128,120 @@ export function createBottomSheet({
     if (typeof onClose === "function") onClose();
   }
 
-  function onPointerDown(event) {
-    if (!dialog.open) return;
+  function open() {
+    clearCloseTimer();
+    closing = false;
+    if (openState) return;
+    lastFocus = doc.activeElement;
+    doc.documentElement.classList.add("sheet-open");
+    if (!dialog.isConnected) doc.body.append(dialog);
+    dialog.classList.remove("is-closing");
+    dialog.classList.add("is-open");
+    dialog.style.transform = "";
+    dialog.style.removeProperty("--sheet-backdrop-opacity");
+    if (allowedSnaps.includes("half")) setSnap("half");
+    else setSnap("full");
+    if (!dialog.open) dialog.showModal();
+    // Avoid initial focus ring on the circular close button.
+    try {
+      dialog.focus({ preventScroll: true });
+    } catch {
+      dialog.focus();
+    }
+    openState = true;
+    attachViewport();
+  }
+
+  function close({ immediate = false } = {}) {
+    if (!openState || closing) return;
+    drag = null;
+    dialog.classList.remove("is-dragging");
+    if (immediate || prefersReducedMotion()) {
+      finalizeClose();
+      return;
+    }
+    closing = true;
+    dialog.classList.add("is-closing");
+    closeTimer = setTimeout(finalizeClose, CLOSE_ANIMATION_MS);
+  }
+
+  function isInteractiveTarget(target) {
+    if (!target || typeof target.closest !== "function") return false;
+    return Boolean(target.closest("button, a, input, select, textarea, label"));
+  }
+
+  function beginDrag(event, source) {
+    if (!dialog.open || closing) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (source === "header" && isInteractiveTarget(event.target)) return;
+    if (source === "body") {
+      if (isInteractiveTarget(event.target)) return;
+      if (body.scrollTop > 0) return;
+    }
+    const now = performance.now ? performance.now() : Date.now();
     drag = {
       pointerId: event.pointerId,
+      source,
+      active: source !== "body",
       startY: event.clientY,
+      lastY: event.clientY,
+      lastTime: now,
+      velocityY: 0,
       startSnap: dialog.dataset.snap,
     };
-    dialog.classList.add("is-dragging");
-    try {
-      handle.setPointerCapture(event.pointerId);
-    } catch {
-      // pointer capture optional
+    if (drag.active) {
+      dialog.classList.add("is-dragging");
+      try {
+        dialog.setPointerCapture(event.pointerId);
+      } catch {
+        // pointer capture optional
+      }
     }
   }
 
   function onPointerMove(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const dy = event.clientY - drag.startY;
-    let translate = 0;
-    if (drag.startSnap === "full") {
-      if (allowedSnaps.includes("half") && dy < 0) translate = dy * 0.35;
-      else translate = Math.max(0, dy);
-    } else {
-      translate = dy < 0 ? dy * 0.5 : Math.max(0, dy);
+    if (!drag.active) {
+      if (dy > 6 && body.scrollTop <= 0) {
+        drag.active = true;
+        dialog.classList.add("is-dragging");
+        try {
+          dialog.setPointerCapture(event.pointerId);
+        } catch {
+          // optional
+        }
+      } else if (dy < -4) {
+        drag = null;
+        return;
+      } else {
+        return;
+      }
     }
-    if (translate !== 0) {
-      dialog.style.transform = `translateY(${translate}px)`;
+    const now = performance.now ? performance.now() : Date.now();
+    const dt = now - drag.lastTime;
+    if (dt > 0) {
+      drag.velocityY = (event.clientY - drag.lastY) / dt;
+      drag.lastY = event.clientY;
+      drag.lastTime = now;
+    }
+    const height = dialog.getBoundingClientRect().height || 700;
+    const state = resolveSheetDrag({
+      dy,
+      velocityY: drag.velocityY,
+      startSnap: drag.startSnap,
+      height,
+      allowHalf: allowedSnaps.includes("half"),
+    });
+    if (state.translateY !== 0) {
+      dialog.style.transform = `translateY(${state.translateY}px)`;
     } else {
       dialog.style.transform = "";
     }
+    dialog.style.setProperty(
+      "--sheet-backdrop-opacity",
+      state.backdropOpacity.toFixed(3),
+    );
   }
 
   function finishDrag(event) {
@@ -163,39 +249,55 @@ export function createBottomSheet({
     if (event && event.pointerId !== undefined && event.pointerId !== drag.pointerId) {
       return;
     }
+    const wasActive = drag.active;
     const startSnap = drag.startSnap;
     const dy = event ? event.clientY - drag.startY : 0;
+    const velocityY = drag.velocityY;
     const pointerId = drag.pointerId;
     drag = null;
     dialog.classList.remove("is-dragging");
-    dialog.style.transform = "";
     try {
-      handle.releasePointerCapture(pointerId);
+      dialog.releasePointerCapture(pointerId);
     } catch {
       // ignore
     }
-    if (!event) return;
-
-    const halfAllowed = allowedSnaps.includes("half");
-    const height = dialog.getBoundingClientRect().height || 1;
-    if (startSnap === "full") {
-      if (dy > Math.min(140, height * 0.28)) {
-        if (halfAllowed) setSnap("half");
-        else close();
-      }
-    } else if (startSnap === "half") {
-      if (dy > 100) close();
-      else if (dy < -60) setSnap("full");
-      else setSnap("half");
+    if (!wasActive || !event) {
+      dialog.style.transform = "";
+      dialog.style.removeProperty("--sheet-backdrop-opacity");
+      return;
     }
+
+    const height = dialog.getBoundingClientRect().height || 700;
+    const state = resolveSheetDrag({
+      dy,
+      velocityY,
+      startSnap,
+      height,
+      allowHalf: allowedSnaps.includes("half"),
+    });
+
+    if (state.outcome === "close") {
+      close();
+      return;
+    }
+    dialog.style.transform = "";
+    dialog.style.removeProperty("--sheet-backdrop-opacity");
+    if (state.outcome === "snap-half") setSnap("half");
+    else if (state.outcome === "snap-full") setSnap("full");
   }
 
-  handle.addEventListener("pointerdown", onPointerDown);
-  handle.addEventListener("pointermove", onPointerMove);
-  handle.addEventListener("pointerup", finishDrag);
-  handle.addEventListener("pointercancel", finishDrag);
+  const onHandleDown = (event) => beginDrag(event, "handle");
+  const onHeaderDown = (event) => beginDrag(event, "header");
+  const onBodyDown = (event) => beginDrag(event, "body");
 
-  closeButton.addEventListener("click", close);
+  handle.addEventListener("pointerdown", onHandleDown);
+  header.addEventListener("pointerdown", onHeaderDown);
+  body.addEventListener("pointerdown", onBodyDown);
+  dialog.addEventListener("pointermove", onPointerMove);
+  dialog.addEventListener("pointerup", finishDrag);
+  dialog.addEventListener("pointercancel", finishDrag);
+
+  closeButton.addEventListener("click", () => close());
 
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) close();
@@ -207,7 +309,7 @@ export function createBottomSheet({
   });
 
   dialog.addEventListener("close", () => {
-    if (openState) close();
+    if (openState) finalizeClose();
   });
 
   setContent(content);
@@ -216,18 +318,21 @@ export function createBottomSheet({
     element: dialog,
     body,
     open,
-    close,
+    close: () => close(),
     setTitle,
     setContent,
     setSnap,
     isOpen: () => openState,
     destroy() {
-      if (openState) close();
+      if (openState) finalizeClose();
+      clearCloseTimer();
       detachViewport();
-      handle.removeEventListener("pointerdown", onPointerDown);
-      handle.removeEventListener("pointermove", onPointerMove);
-      handle.removeEventListener("pointerup", finishDrag);
-      handle.removeEventListener("pointercancel", finishDrag);
+      handle.removeEventListener("pointerdown", onHandleDown);
+      header.removeEventListener("pointerdown", onHeaderDown);
+      body.removeEventListener("pointerdown", onBodyDown);
+      dialog.removeEventListener("pointermove", onPointerMove);
+      dialog.removeEventListener("pointerup", finishDrag);
+      dialog.removeEventListener("pointercancel", finishDrag);
       dialog.remove();
     },
   };

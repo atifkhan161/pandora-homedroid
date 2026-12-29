@@ -6,6 +6,7 @@ import { createEmptyState } from "../components/empty-state.js";
 import { createInfiniteList } from "../list.js";
 import { iconElement } from "../icons.js";
 import { haptic } from "../components/haptics.js";
+import { parseSearchParams, serializeSearchParams } from "../ux.js";
 
 export const RECENT_SEARCHES_KEY = "pandora-recent-searches";
 export const MAX_RECENT_SEARCHES = 8;
@@ -101,14 +102,24 @@ function writeRecentToStorage(list) {
 }
 
 export function createSearchPage({ query, signal } = {}) {
-  const initialQuery = String(query?.get?.("q") ?? "").trim();
-  const initialType = query?.get?.("type") === "tv" ? "tv" : "movie";
+  const initial = parseSearchParams(query);
+  const initialQuery = initial.q;
+  const initialType = initial.type;
 
   let currentType = initialType;
   let currentQuery = initialQuery;
   let recent = readRecentFromStorage();
   let debounceTimer = null;
   let focusTimer = null;
+
+  function syncUrl() {
+    if (typeof window === "undefined" || !window.history?.replaceState) return;
+    const qs = serializeSearchParams({ q: currentQuery, type: currentType });
+    const nextUrl = `${window.location.pathname}${qs}`;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+  }
 
   const section = document.createElement("section");
   section.className = "page page--search";
@@ -129,6 +140,36 @@ export function createSearchPage({ query, signal } = {}) {
   input.setAttribute("spellcheck", "false");
   input.value = initialQuery;
 
+  const clearInputButton = document.createElement("button");
+  clearInputButton.type = "button";
+  clearInputButton.className = "icon-button search-clear";
+  clearInputButton.setAttribute("aria-label", "Clear search");
+  clearInputButton.hidden = !initialQuery;
+  const clearIcon = iconElement("x", { size: 18 });
+  if (clearIcon) clearInputButton.append(clearIcon);
+  else clearInputButton.textContent = "×";
+  clearInputButton.addEventListener("click", () => {
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    input.value = "";
+    currentQuery = "";
+    updateClearButton();
+    syncUrl();
+    showRecent();
+    haptic(6);
+    input.focus({ preventScroll: true });
+  });
+
+  function updateClearButton() {
+    clearInputButton.hidden = input.value.trim().length === 0;
+  }
+
+  const inputWrap = document.createElement("div");
+  inputWrap.className = "search-input-wrap";
+  inputWrap.append(input, clearInputButton);
+
   const submitButton = document.createElement("button");
   submitButton.type = "submit";
   submitButton.className = "icon-button search-submit";
@@ -137,7 +178,7 @@ export function createSearchPage({ query, signal } = {}) {
   if (searchIcon) submitButton.append(searchIcon);
   else submitButton.textContent = "Search";
 
-  form.append(input, submitButton);
+  form.append(inputWrap, submitButton);
 
   const segmented = createSegmented({
     options: [
@@ -149,6 +190,7 @@ export function createSearchPage({ query, signal } = {}) {
     className: "search-type",
     onChange(next) {
       currentType = next === "tv" ? "tv" : "movie";
+      syncUrl();
       if (currentQuery) runSearch(currentQuery, { save: false });
       else showRecent();
     },
@@ -233,6 +275,8 @@ export function createSearchPage({ query, signal } = {}) {
   function runSearch(rawQuery, { save = false } = {}) {
     const trimmed = String(rawQuery ?? "").trim();
     currentQuery = trimmed;
+    updateClearButton();
+    syncUrl();
     if (!trimmed) {
       showRecent();
       return;
@@ -247,12 +291,16 @@ export function createSearchPage({ query, signal } = {}) {
   }
 
   function scheduleSearch() {
+    updateClearButton();
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       const value = input.value.trim();
       if (value === currentQuery) {
-        if (!value) showRecent();
+        if (!value) {
+          syncUrl();
+          showRecent();
+        }
         return;
       }
       runSearch(value, { save: false });

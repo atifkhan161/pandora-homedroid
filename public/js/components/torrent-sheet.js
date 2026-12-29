@@ -350,14 +350,22 @@ export function createTorrentSheet({
     const seederCount = Number.isFinite(Number(row.seeders))
       ? Math.max(0, Math.trunc(Number(row.seeders)))
       : 0;
-    seeders.textContent = `🟢 ${seederCount}`;
+    const seedDot = document.createElement("span");
+    seedDot.className = "metric-dot metric-dot--seed";
+    seedDot.setAttribute("aria-hidden", "true");
+    seeders.append(seedDot, document.createTextNode(`${seederCount}`));
+    seeders.setAttribute("aria-label", `${seederCount} seeders`);
 
     const leechers = document.createElement("span");
     leechers.className = "torrent-meta__item torrent-meta__leechers";
     const leecherCount = Number.isFinite(Number(row.leechers))
       ? Math.max(0, Math.trunc(Number(row.leechers)))
       : 0;
-    leechers.textContent = `🔴 ${leecherCount}`;
+    const leechDot = document.createElement("span");
+    leechDot.className = "metric-dot metric-dot--leech";
+    leechDot.setAttribute("aria-hidden", "true");
+    leechers.append(leechDot, document.createTextNode(`${leecherCount}`));
+    leechers.setAttribute("aria-label", `${leecherCount} leechers`);
 
     const site = document.createElement("span");
     site.className = "torrent-meta__item torrent-meta__site";

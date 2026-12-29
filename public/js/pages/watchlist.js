@@ -197,29 +197,84 @@ export function createWatchlistPage({ signal } = {}) {
     renderGrid(visible);
   }
 
-  async function removeEntry(entry) {
+  function restoreEntry(entry, index) {
+    const key = watchlistKey(entry);
+    if (items.some((item) => watchlistKey(item) === key)) return;
+    const next = [...items];
+    const insertAt = Math.min(Math.max(0, index), next.length);
+    next.splice(insertAt, 0, entry);
+    items = next;
+    render();
+  }
+
+  async function undoRemove(entry, index) {
     const key = watchlistKey(entry);
     if (removing.has(key)) return;
     removing.add(key);
-    const button = removeButtons.get(key);
-    if (button) paintRemoveButton(button, true);
+    restoreEntry(entry, index);
     try {
-      await api.watchlistRemove(entry.mediaType, entry.id, { signal });
+      const result = await api.watchlistAdd(
+        entry.mediaType,
+        entry.id,
+        {
+          title: entry.title,
+          posterPath: entry.posterPath ?? null,
+          year: entry.year ?? null,
+          rating: entry.rating ?? null,
+        },
+        { signal },
+      );
       if (destroyed || signal?.aborted) return;
       removing.delete(key);
-      items = items.filter((item) => watchlistKey(item) !== key);
-      render();
+      if (result?.item) {
+        items = items.map((item) =>
+          watchlistKey(item) === key ? result.item : item,
+        );
+        render();
+      }
       haptic(8);
-      showToast("Removed from watchlist", { type: "success" });
     } catch (err) {
       if (destroyed || signal?.aborted) return;
       if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
         return;
       }
       removing.delete(key);
-      if (button && button.isConnected) {
-        paintRemoveButton(button, false);
+      items = items.filter((item) => watchlistKey(item) !== key);
+      render();
+      showToast("Could not restore title. Try again.", { type: "error" });
+    }
+  }
+
+  async function removeEntry(entry) {
+    const key = watchlistKey(entry);
+    if (removing.has(key)) return;
+    const originalIndex = items.findIndex((item) => watchlistKey(item) === key);
+    if (originalIndex === -1) return;
+
+    removing.add(key);
+    items = items.filter((item) => watchlistKey(item) !== key);
+    render();
+
+    try {
+      await api.watchlistRemove(entry.mediaType, entry.id, { signal });
+      if (destroyed || signal?.aborted) return;
+      removing.delete(key);
+      haptic(8);
+      showToast(`Removed ${entry.title}`, {
+        type: "info",
+        duration: 4500,
+        actionLabel: "Undo",
+        onAction: () => {
+          void undoRemove(entry, originalIndex);
+        },
+      });
+    } catch (err) {
+      if (destroyed || signal?.aborted) return;
+      if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
+        return;
       }
+      removing.delete(key);
+      restoreEntry(entry, originalIndex);
       showToast(
         err?.message || "Could not remove from watchlist. Try again.",
         { type: "error" },

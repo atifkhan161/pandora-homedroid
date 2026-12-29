@@ -3,6 +3,30 @@
 import { formatYear, imageUrl } from "../format.js";
 import { iconElement } from "../icons.js";
 import { haptic } from "./haptics.js";
+import { prefetchDetail } from "../pages/detail-page.js";
+
+let activeTransitionEl = null;
+
+export function clearActivePosterTransition() {
+  if (!activeTransitionEl) return;
+  try {
+    activeTransitionEl.style.viewTransitionName = "";
+  } catch {
+    // ignore
+  }
+  activeTransitionEl = null;
+}
+
+export function activatePosterTransition(element, mediaType, id) {
+  clearActivePosterTransition();
+  if (!element || id === undefined || id === null) return;
+  try {
+    element.style.viewTransitionName = posterTransitionName(mediaType, id);
+    activeTransitionEl = element;
+  } catch {
+    // ignore
+  }
+}
 
 export function posterTransitionName(mediaType, id) {
   const kind = mediaType === "tv" ? "tv" : "movie";
@@ -43,9 +67,6 @@ export function createPosterCard(
     "aria-label",
     `${title}${year ? ` (${year})` : ""}${ratingText ? `, rated ${ratingText}` : ""}`,
   );
-  if (viewTransition && id !== undefined && id !== null) {
-    card.style.viewTransitionName = posterTransitionName(kind, id);
-  }
 
   const poster = document.createElement("div");
   poster.className = "poster-card__poster";
@@ -101,8 +122,20 @@ export function createPosterCard(
   if (meta.childElementCount > 0) body.append(meta);
 
   card.append(poster, body);
+  card.addEventListener(
+    "pointerdown",
+    () => {
+      if (id !== undefined && id !== null) {
+        prefetchDetail(kind, id);
+      }
+    },
+    { passive: true },
+  );
   card.addEventListener("click", () => {
     haptic(6);
+    if (viewTransition && id !== undefined && id !== null) {
+      activatePosterTransition(card, kind, id);
+    }
     if (typeof onSelect === "function") onSelect(item);
   });
 

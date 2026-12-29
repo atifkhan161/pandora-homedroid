@@ -11,12 +11,31 @@ import { createTorrentSheet } from "../components/torrent-sheet.js";
 import { createBookmarkButton } from "../components/bookmark-button.js";
 import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
-import { posterTransitionName } from "../components/poster-card.js";
+import { posterTransitionName, clearActivePosterTransition } from "../components/poster-card.js";
 import {
   createToggleState,
   watchlistEntryFromDetail,
   watchlistToggleReducer,
 } from "../watchlist.js";
+
+const prefetchedDetails = new Set();
+
+/**
+ * Opportunistically warm the TMDB detail response on pointerdown.
+ * Failures are swallowed silently; opening the detail page still loads normally.
+ */
+export function prefetchDetail(mediaType, id) {
+  if (id === undefined || id === null || id === "") return;
+  const kind = mediaType === "tv" ? "tv" : "movie";
+  const key = `${kind}:${id}`;
+  if (prefetchedDetails.has(key)) return;
+  prefetchedDetails.add(key);
+  const request =
+    kind === "tv" ? api.tmdbTvDetail(id) : api.tmdbMovie(id);
+  Promise.resolve(request).catch(() => {
+    prefetchedDetails.delete(key);
+  });
+}
 
 function createDetailSkeleton() {
   const wrap = document.createElement("div");
@@ -98,10 +117,25 @@ export function createDetailPage({
   let torrentSheet = null;
   let toggleState = createToggleState({ known: false });
   let bookmarkButton = null;
+  let compactBookmarkButton = null;
+  let heroObserver = null;
+  let compactScrollHandler = null;
 
   function applyToggleState(action) {
     toggleState = watchlistToggleReducer(toggleState, action);
     if (bookmarkButton) bookmarkButton.update(toggleState);
+    if (compactBookmarkButton) compactBookmarkButton.update(toggleState);
+  }
+
+  function detachHeroWatcher() {
+    if (heroObserver) {
+      heroObserver.disconnect();
+      heroObserver = null;
+    }
+    if (compactScrollHandler && typeof window !== "undefined") {
+      window.removeEventListener("scroll", compactScrollHandler);
+      compactScrollHandler = null;
+    }
   }
 
   async function handleBookmarkToggle(title, data) {
@@ -316,6 +350,51 @@ export function createDetailPage({
     content.append(posterWrap, info);
     hero.append(gradient, backButton, content);
 
+    // Compact blurred sticky bar shown only after scrolling past the hero.
+    const compactBar = document.createElement("div");
+    compactBar.className = "detail-compact-bar";
+    compactBar.dataset.visible = "false";
+    compactBar.setAttribute("aria-hidden", "true");
+
+    const compactBack = document.createElement("button");
+    compactBack.type = "button";
+    compactBack.className = "icon-button detail-compact-bar__back";
+    compactBack.setAttribute("aria-label", "Go back");
+    const compactBackIcon = iconElement("chevron-left", { size: 24 });
+    if (compactBackIcon) compactBack.append(compactBackIcon);
+    compactBack.addEventListener("click", goBack);
+    compactBack.tabIndex = -1;
+
+    const compactTitle = document.createElement("span");
+    compactTitle.className = "detail-compact-bar__title";
+    compactTitle.textContent = title;
+
+    compactBookmarkButton = createBookmarkButton({
+      title,
+      state: toggleState,
+      className: "detail-compact-bar__bookmark",
+      onToggle: () => {
+        void handleBookmarkToggle(title, item);
+      },
+    });
+    compactBookmarkButton.element.tabIndex = -1;
+
+    compactBar.append(compactBack, compactTitle, compactBookmarkButton.element);
+
+    function setCompactVisible(visible) {
+      const show = Boolean(visible);
+      compactBar.dataset.visible = String(show);
+      compactBar.setAttribute("aria-hidden", String(!show));
+      backButton.setAttribute("aria-hidden", String(show));
+      backButton.tabIndex = show ? -1 : 0;
+      backButton.style.opacity = show ? "0" : "";
+      backButton.style.pointerEvents = show ? "none" : "";
+      compactBack.tabIndex = show ? 0 : -1;
+      if (compactBookmarkButton) {
+        compactBookmarkButton.element.tabIndex = show ? 0 : -1;
+      }
+    }
+
     // ---- Body sections ------------------------------------------------------
     const body = document.createElement("div");
     body.className = "detail-body";
@@ -503,13 +582,36 @@ export function createDetailPage({
     ctaInner.append(bookmarkButton.element, ctaButton);
     cta.append(ctaInner);
 
-    section.replaceChildren(hero, body, cta);
+    detachHeroWatcher();
+    setCompactVisible(false);
+    section.replaceChildren(compactBar, hero, body, cta);
+
+    if (typeof IntersectionObserver !== "undefined") {
+      heroObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          setCompactVisible(!entry.isIntersecting);
+        },
+        { threshold: 0.08, rootMargin: "-48px 0px 0px 0px" },
+      );
+      heroObserver.observe(hero);
+    } else if (typeof window !== "undefined") {
+      compactScrollHandler = () => {
+        const threshold = Math.max(180, (hero.offsetHeight || 260) - 72);
+        setCompactVisible((window.scrollY || 0) > threshold);
+      };
+      window.addEventListener("scroll", compactScrollHandler, { passive: true });
+      compactScrollHandler();
+    }
   }
 
   async function load() {
     const gen = ++loadGeneration;
     toggleState = createToggleState({ known: false });
     bookmarkButton = null;
+    compactBookmarkButton = null;
+    detachHeroWatcher();
     section.replaceChildren(createDetailSkeleton());
     const statusPromise = api
       .watchlistStatus(kind, params.id, { signal })
@@ -554,6 +656,8 @@ export function createDetailPage({
   function cleanup() {
     destroyed = true;
     loadGeneration += 1;
+    detachHeroWatcher();
+    clearActivePosterTransition();
     if (torrentSheet) {
       torrentSheet.destroy();
       torrentSheet = null;

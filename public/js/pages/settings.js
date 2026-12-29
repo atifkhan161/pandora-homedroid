@@ -7,6 +7,8 @@ import { createEmptyState } from "../components/empty-state.js";
 import { createSkeleton } from "../components/skeleton.js";
 import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
+import { iconElement } from "../icons.js";
+import { isSettingsDirty } from "../ux.js";
 
 // ---- Pure helpers (DOM-free, property-tested by pages.test.ts) -------------
 
@@ -343,6 +345,36 @@ export function createSettingsPage({ signal } = {}) {
       if (inputmode) input.setAttribute("inputmode", inputmode);
       input.value = "";
 
+      let inputHost = input;
+      if (type === "password") {
+        const secretWrap = document.createElement("div");
+        secretWrap.className = "settings-secret-wrap";
+        input.classList.add("settings-input--secret");
+
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "icon-button settings-secret-toggle";
+        toggle.setAttribute("aria-label", `Show ${label}`);
+        toggle.setAttribute("aria-pressed", "false");
+        const eyeIcon = iconElement("eye", { size: 18 });
+        if (eyeIcon) toggle.append(eyeIcon);
+        toggle.addEventListener("click", () => {
+          const reveal = input.type === "password";
+          input.type = reveal ? "text" : "password";
+          toggle.setAttribute("aria-pressed", String(reveal));
+          toggle.setAttribute("aria-label", `${reveal ? "Hide" : "Show"} ${label}`);
+          const nextIcon = iconElement(reveal ? "eye-off" : "eye", { size: 18 });
+          if (nextIcon) toggle.replaceChildren(nextIcon);
+          haptic(6);
+        });
+        secretWrap.append(input, toggle);
+        inputHost = secretWrap;
+      }
+
+      input.addEventListener("input", () => {
+        updateDirtyState();
+      });
+
       const help = document.createElement("p");
       help.className = "settings-field__help text-muted";
       help.textContent = fieldHelp(field, fieldView);
@@ -354,7 +386,7 @@ export function createSettingsPage({ signal } = {}) {
       errorEl.hidden = true;
       input.setAttribute("aria-describedby", errorEl.id);
 
-      container.append(head, input, help, errorEl);
+      container.append(head, inputHost, help, errorEl);
 
       if (clearButton) {
         clearButton.addEventListener("click", () => {
@@ -376,6 +408,7 @@ export function createSettingsPage({ signal } = {}) {
           help.textContent = clearing
             ? "This saved value will be removed when you save."
             : fieldHelp(field, fieldView);
+          updateDirtyState();
         });
       }
 
@@ -618,6 +651,17 @@ export function createSettingsPage({ signal } = {}) {
 
     saveBar.append(resetButton, saveButton);
 
+    function updateDirtyState() {
+      const dirty = isSettingsDirty(
+        collectFormValues(),
+        clearFlagsFromPendingClear(),
+      );
+      saveBar.classList.toggle("is-clean", !dirty);
+      saveBar.setAttribute("aria-hidden", String(!dirty));
+      resetButton.disabled = !dirty || saving;
+      saveButton.disabled = !dirty || saving;
+    }
+
     function clearErrors() {
       for (const fieldEl of form.querySelectorAll(".settings-field")) {
         const errEl = fieldEl.querySelector(".settings-field__error");
@@ -717,6 +761,7 @@ export function createSettingsPage({ signal } = {}) {
 
     form.append(tmdbCard.card, qbtCard.card, themeCard.card, saveBar);
     section.replaceChildren(form);
+    updateDirtyState();
   }
 
   async function loadSettings() {

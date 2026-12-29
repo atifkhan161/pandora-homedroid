@@ -122,3 +122,13 @@ describe("CP32 — watchlist service worker policy (R5.4, R5.5)", () => {
     expect(tmdbCacheIndex).toBeGreaterThan(networkOnlyIndex);
   });
 });
+
+describe("CP42 — native UX polish service worker policy (R7.1)", () => {
+  test("CP42/R7.1: APP_SHELL includes /js/ux.js and VERSION is bumped beyond pandora-v10", () => {
+    const entries = new Set(precacheEntries());
+    expect(entries.has("/js/ux.js")).toBe(true);
+    const version = serviceWorkerVersion();
+    expect(version).not.toBeNull();
+    expect(version as number).toBeGreaterThan(10);
+  });
+});

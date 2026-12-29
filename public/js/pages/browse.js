@@ -16,8 +16,10 @@ import {
   createInfiniteList,
   discoverQueryKey,
 } from "../list.js";
+import { createBoundedCache } from "../ux.js";
 
-// Remember Discover filters across navigations for the session.
+// Remember Discover filters and browse list cache across navigations.
+const browseListCache = createBoundedCache(12);
 const discoverStates = {
   movie: createDiscoverState(),
   tv: createDiscoverState(),
@@ -112,6 +114,7 @@ export function createBrowsePage({
   // ---- Infinite list -------------------------------------------------------
   const list = createInfiniteList({
     mediaType,
+    cache: browseListCache,
     getKey: () =>
       currentFilter === "discover"
         ? discoverQueryKey(mediaType, discoverState)

@@ -11,6 +11,9 @@ import { createTorrentsPage } from "./pages/torrents.js";
 import { createSettingsPage } from "./pages/settings.js";
 import { createWatchlistPage } from "./pages/watchlist.js";
 import { iconElement } from "./icons.js";
+import { activeTabFor } from "./components/tab-bar.js";
+import { prefersReducedMotion } from "./components/transitions.js";
+import { planTabTap } from "./ux.js";
 
 const TITLE_BY_PAGE = {
   movies: "Movies",
@@ -110,8 +113,34 @@ function boot() {
   if (booted) return;
   booted = true;
 
-  const shell = createAppShell({ doc: document });
-  const router = createRouter({
+  let router = null;
+  const shell = createAppShell({
+    doc: document,
+    onNavigate(item, event) {
+      if (!router) return;
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      const action = planTabTap({
+        tabId: item.id,
+        activeTabId: activeTabFor(window.location.pathname),
+        currentPath,
+        tabRootHref: item.href,
+        scrollY: window.scrollY || 0,
+      });
+      if (action === "scroll-top") {
+        event.preventDefault();
+        window.scrollTo({
+          top: 0,
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+        });
+      } else if (action === "noop") {
+        event.preventDefault();
+      } else if (action === "navigate-root") {
+        event.preventDefault();
+        router.navigate(item.href);
+      }
+    },
+  });
+  router = createRouter({
     outlet: document.getElementById("app"),
     pages: buildPages(),
     notFound: notFoundPage(),
@@ -120,7 +149,9 @@ function boot() {
       const isDetail =
         match.page === "movie-detail" || match.page === "tv-detail";
       shell.setTitle(title);
-      shell.setBack(isDetail);
+      shell.setBack(false);
+      shell.setHeaderHidden(isDetail);
+      shell.setDetailRoute(isDetail);
       shell.setTabBarHidden(isDetail);
       shell.setActions(
         WATCHLIST_ACTION_PAGES.has(match.page) ? createWatchlistAction() : null,

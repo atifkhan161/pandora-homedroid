@@ -9,6 +9,7 @@ import { createEmptyState } from "../components/empty-state.js";
 import { createListSkeleton } from "../components/skeleton.js";
 import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
+import { reconcileTorrentKeys } from "../ux.js";
 
 // ---- Pure helpers (DOM-free, property-tested by pages.test.ts) -------------
 
@@ -230,6 +231,7 @@ export function createTorrentsPage({ signal } = {}) {
   let pluginsError = null;
   let qbtVersion = "";
   let lastError = null;
+  const cardEntries = new Map();
 
   // ---- Header row (refresh + polling hint) --------------------------------
   const head = document.createElement("div");
@@ -285,6 +287,23 @@ export function createTorrentsPage({ signal } = {}) {
     },
   });
   filterWrap.append(segmented.element);
+
+  // ---- Stale poll banner (non-destructive on transient errors) ------------
+  const staleBanner = document.createElement("div");
+  staleBanner.className = "torrents-stale-banner";
+  staleBanner.setAttribute("role", "status");
+  staleBanner.hidden = true;
+  const staleText = document.createElement("span");
+  staleText.className = "torrents-stale-banner__text";
+  const staleRetry = document.createElement("button");
+  staleRetry.type = "button";
+  staleRetry.className = "btn btn--sm";
+  staleRetry.textContent = "Retry";
+  staleRetry.addEventListener("click", () => {
+    haptic(6);
+    void loadTorrents({ initial: false });
+  });
+  staleBanner.append(staleText, staleRetry);
 
   // ---- Torrent list -------------------------------------------------------
   const listHost = document.createElement("div");
@@ -374,10 +393,12 @@ export function createTorrentsPage({ signal } = {}) {
     for (const [name, el] of Object.entries(sectionEls)) {
       el.hidden = !visible.has(name);
     }
+    head.hidden = tabKey === "plugins";
+    staleBanner.hidden = tabKey === "plugins" || !(lastError && hasLoaded && torrents.length > 0);
   }
   applyTab();
 
-  section.append(head, tabWrap, stats, filterWrap, listHost, pluginCard);
+  section.append(head, tabWrap, staleBanner, stats, filterWrap, listHost, pluginCard);
 
   // ---- Rendering ----------------------------------------------------------
 
@@ -408,7 +429,9 @@ export function createTorrentsPage({ signal } = {}) {
       }
     }
 
-    if (lastError) {
+    if (lastError && !(hasLoaded && torrents.length > 0)) {
+      cardEntries.clear();
+      staleBanner.hidden = true;
       const mapped = mapQbtError(lastError);
       const wrap = document.createElement("div");
       wrap.className = "torrents-state";
@@ -438,6 +461,14 @@ export function createTorrentsPage({ signal } = {}) {
       return;
     }
 
+    if (lastError && hasLoaded && torrents.length > 0) {
+      const mapped = mapQbtError(lastError);
+      staleText.textContent = `${mapped.title} — showing last update.`;
+      staleBanner.hidden = tabKey === "plugins";
+    } else {
+      staleBanner.hidden = true;
+    }
+
     if (!hasLoaded) {
       renderSkeleton();
       return;
@@ -445,6 +476,7 @@ export function createTorrentsPage({ signal } = {}) {
 
     const visible = filterTorrents(torrents, filterKey);
     if (visible.length === 0) {
+      cardEntries.clear();
       const wrap = document.createElement("div");
       wrap.className = "torrents-state";
       const filterLabel =
@@ -466,11 +498,57 @@ export function createTorrentsPage({ signal } = {}) {
       return;
     }
 
-    const fragment = document.createDocumentFragment();
-    for (const row of visible) {
-      fragment.append(createTorrentCard(row));
+    // Reconcile cards in-place by hash so progress bars animate smoothly.
+    const keyedRows = visible.filter(
+      (row) => typeof row?.hash === "string" && row.hash.length > 0,
+    );
+    const canReconcile = keyedRows.length === visible.length;
+    if (!canReconcile) {
+      cardEntries.clear();
+      const fragment = document.createDocumentFragment();
+      for (const row of visible) {
+        fragment.append(createTorrentCard(row).card);
+      }
+      listHost.replaceChildren(fragment);
+      return;
     }
-    listHost.replaceChildren(fragment);
+
+    const diff = reconcileTorrentKeys([...cardEntries.keys()], keyedRows);
+    const rowByHash = new Map(keyedRows.map((row) => [row.hash, row]));
+
+    // If listHost previously held skeleton/empty state, clear non-card nodes.
+    for (const child of [...listHost.children]) {
+      if (!child.classList.contains("torrent-card")) child.remove();
+    }
+
+    for (const hash of diff.removed) {
+      const entry = cardEntries.get(hash);
+      if (entry) entry.card.remove();
+      cardEntries.delete(hash);
+    }
+
+    for (const hash of diff.added) {
+      const row = rowByHash.get(hash);
+      if (row) cardEntries.set(hash, createTorrentCard(row));
+    }
+
+    for (const hash of diff.updated) {
+      const entry = cardEntries.get(hash);
+      const row = rowByHash.get(hash);
+      if (entry && row) updateTorrentCard(entry, row);
+    }
+
+    // Ensure DOM order matches diff.order without unnecessary moves.
+    let cursor = listHost.firstElementChild;
+    for (const hash of diff.order) {
+      const entry = cardEntries.get(hash);
+      if (!entry) continue;
+      if (entry.card === cursor) {
+        cursor = cursor.nextElementSibling;
+      } else {
+        listHost.insertBefore(entry.card, cursor);
+      }
+    }
 
     if (focusKey) {
       const target = listHost.querySelector(
@@ -480,85 +558,129 @@ export function createTorrentsPage({ signal } = {}) {
     }
   }
 
-  function createTorrentCard(row) {
-    const card = document.createElement("article");
-    card.className = "torrent-card";
-    const category = classifyTorrentState(row?.state);
-    card.dataset.state = category;
-
-    const top = document.createElement("div");
-    top.className = "torrent-card__top";
-
-    const name = document.createElement("h3");
-    name.className = "torrent-card__name";
-    name.textContent = row?.name?.trim() || "Unnamed torrent";
-    name.title = row?.name ?? "";
-
-    const badge = document.createElement("span");
-    badge.className = `torrent-state-badge torrent-state-badge--${category}`;
-    badge.textContent = torrentStateLabel(row?.state);
-
-    top.append(name, badge);
-
-    const progressWrap = document.createElement("div");
-    progressWrap.className = "torrent-progress";
-    const progress = Math.min(1, Math.max(0, Number(row?.progress) || 0));
-    const percent = Math.round(progress * 100);
-    progressWrap.setAttribute("role", "progressbar");
-    progressWrap.setAttribute("aria-label", `Progress for ${name.textContent}`);
-    progressWrap.setAttribute("aria-valuemin", "0");
-    progressWrap.setAttribute("aria-valuemax", "100");
-    progressWrap.setAttribute("aria-valuenow", String(percent));
-    const bar = document.createElement("div");
-    bar.className = "torrent-progress__bar";
-    bar.style.width = `${percent}%`;
-    progressWrap.append(bar);
-
-    const meta = document.createElement("div");
-    meta.className = "torrent-card__meta";
+  function buildMetaFragment(row, progress) {
+    const frag = document.createDocumentFragment();
     const progressText = document.createElement("span");
     progressText.className = "torrent-card__progress-text";
     progressText.textContent = formatProgress(progress);
     const size = document.createElement("span");
     size.textContent = formatBytes(row?.size);
     const seeds = document.createElement("span");
-    seeds.textContent = `🟢 ${Number(row?.seeds) || 0} seeds`;
+    seeds.className = "torrent-meta__inline";
+    const seedDot = document.createElement("span");
+    seedDot.className = "metric-dot metric-dot--seed";
+    seedDot.setAttribute("aria-hidden", "true");
+    seeds.append(seedDot, document.createTextNode(`${Number(row?.seeds) || 0} seeds`));
     const peers = document.createElement("span");
-    peers.textContent = `🔵 ${Number(row?.peers) || 0} peers`;
-    meta.append(progressText, size, seeds, peers);
+    peers.className = "torrent-meta__inline";
+    const peerDot = document.createElement("span");
+    peerDot.className = "metric-dot metric-dot--leech";
+    peerDot.setAttribute("aria-hidden", "true");
+    peers.append(peerDot, document.createTextNode(`${Number(row?.peers) || 0} peers`));
+    frag.append(progressText, size, seeds, peers);
     if (Number(row?.dlspeed) > 0) {
       const down = document.createElement("span");
       down.className = "torrent-card__speed torrent-card__speed--down";
       down.textContent = `↓ ${formatSpeed(row.dlspeed)}`;
-      meta.append(down);
+      frag.append(down);
     }
     if (Number(row?.upspeed) > 0) {
       const up = document.createElement("span");
       up.className = "torrent-card__speed torrent-card__speed--up";
       up.textContent = `↑ ${formatSpeed(row.upspeed)}`;
-      meta.append(up);
+      frag.append(up);
     }
     const eta = document.createElement("span");
     eta.textContent = `ETA ${formatEta(row?.eta)}`;
-    meta.append(eta);
+    frag.append(eta);
+    return frag;
+  }
+
+  function updateTorrentCard(entry, row) {
+    entry.row = row;
+    const category = classifyTorrentState(row?.state);
+    entry.card.dataset.state = category;
+    const title = row?.name?.trim() || "Unnamed torrent";
+    if (entry.name.textContent !== title) {
+      entry.name.textContent = title;
+      entry.name.title = row?.name ?? "";
+    }
+    entry.badge.className = `torrent-state-badge torrent-state-badge--${category}`;
+    entry.badge.textContent = torrentStateLabel(row?.state);
+
+    const progress = Math.min(1, Math.max(0, Number(row?.progress) || 0));
+    const percent = Math.round(progress * 100);
+    entry.progressWrap.setAttribute("aria-label", `Progress for ${title}`);
+    entry.progressWrap.setAttribute("aria-valuenow", String(percent));
+    entry.bar.style.width = `${percent}%`;
+
+    entry.meta.replaceChildren(buildMetaFragment(row, progress));
 
     const action = torrentActionForState(row?.state);
+    if (entry.action !== action) {
+      entry.action = action;
+      entry.actionButton.dataset.focusKey = `${row?.hash}:${action}`;
+      entry.actionButton.setAttribute(
+        "aria-label",
+        `${action === "resume" ? "Resume" : "Pause"} ${title}`,
+      );
+      const actionIcon = iconElement(action === "resume" ? "play" : "pause", {
+        size: 20,
+      });
+      if (actionIcon) entry.actionButton.replaceChildren(actionIcon);
+      entry.actionButton.disabled = !row?.hash;
+      entry.actionButton.removeAttribute("aria-busy");
+    }
+  }
+
+  function createTorrentCard(row) {
+    const card = document.createElement("article");
+    card.className = "torrent-card";
+
+    const top = document.createElement("div");
+    top.className = "torrent-card__top";
+
+    const name = document.createElement("h3");
+    name.className = "torrent-card__name";
+
+    const badge = document.createElement("span");
+    top.append(name, badge);
+
+    const progressWrap = document.createElement("div");
+    progressWrap.className = "torrent-progress";
+    progressWrap.setAttribute("role", "progressbar");
+    progressWrap.setAttribute("aria-valuemin", "0");
+    progressWrap.setAttribute("aria-valuemax", "100");
+    const bar = document.createElement("div");
+    bar.className = "torrent-progress__bar";
+    progressWrap.append(bar);
+
+    const meta = document.createElement("div");
+    meta.className = "torrent-card__meta";
+
     const actionButton = document.createElement("button");
     actionButton.type = "button";
     actionButton.className = "icon-button torrent-card__action";
-    actionButton.dataset.focusKey = `${row?.hash}:${action}`;
-    actionButton.setAttribute("aria-label", `${action === "resume" ? "Resume" : "Pause"} ${name.textContent}`);
-    const actionIcon = iconElement(action === "resume" ? "play" : "pause", {
-      size: 20,
-    });
-    if (actionIcon) actionButton.append(actionIcon);
-    if (!row?.hash) actionButton.disabled = true;
+
+    const entry = {
+      card,
+      name,
+      badge,
+      progressWrap,
+      bar,
+      meta,
+      actionButton,
+      action: null,
+      row,
+    };
+
     actionButton.addEventListener("click", () => {
-      void handleTorrentAction(row, action, actionButton);
+      void handleTorrentAction(entry.row, entry.action, actionButton);
     });
 
     card.append(top, progressWrap, meta, actionButton);
-    return card;
+    updateTorrentCard(entry, row);
+    return entry;
   }
 
   function renderPlugins() {
@@ -688,7 +810,9 @@ export function createTorrentsPage({ signal } = {}) {
       if (destroyed) return;
       if (err?.name === "AbortError" || err?.name === "TimeoutError") return;
       lastError = err;
-      lastErrorView();
+      if (!(hasLoaded && torrents.length > 0)) {
+        lastErrorView();
+      }
       renderList();
     } finally {
       inFlight = false;
