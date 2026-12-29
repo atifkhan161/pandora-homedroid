@@ -25,10 +25,10 @@
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 7.3, 8.3_
     - _Properties: CP45, CP46_
 
-- [ ] 3. Build torrent detail sheet, delete confirm, direct add, bulk controls, and Turtle Mode
-  - [ ] 3.1 Implement `public/js/components/torrent-detail-sheet.js`: metadata rows, copy magnet button (with fallback toast), files list with download/skip priority toggle and rollback on failure, and Delete confirmation with unchecked-by-default `"Also delete downloaded files"` toggle.
+- [x] 3. Build torrent detail sheet, delete confirm, direct add, bulk controls, and Turtle Mode
+  - [x] 3.1 Implement `public/js/components/torrent-detail-sheet.js`: metadata rows, copy magnet button (with fallback toast), files list with download/skip priority toggle and rollback on failure, and Delete confirmation with unchecked-by-default `"Also delete downloaded files"` toggle.
     - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.2, 2.3, 2.4, 2.5, 8.3_
-  - [ ] 3.2 Update `public/js/pages/torrents.js`, `public/js/icons.js`, and `public/css/app.css`: open torrent detail sheet on card tap (outside pause/resume button), add **Add** direct magnet/URL bottom sheet, **Pause All** / **Resume All** controls, and **Alt Speed / Turtle Mode** toggle with error rollback and toasts.
+  - [x] 3.2 Update `public/js/pages/torrents.js`, `public/js/icons.js`, and `public/css/app.css`: open torrent detail sheet on card tap (outside pause/resume button), add **Add** direct magnet/URL bottom sheet, **Pause All** / **Resume All** controls, and **Alt Speed / Turtle Mode** toggle with error rollback and toasts.
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 2.1, 3.1, 3.2, 3.3, 3.4, 8.3_
 
 - [ ] 4. Implement backend TMDB recommendations, season episodes, and person endpoints (`CP48`, `CP49`, `CP50`)

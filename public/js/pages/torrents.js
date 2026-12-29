@@ -9,7 +9,10 @@ import { createEmptyState } from "../components/empty-state.js";
 import { createListSkeleton } from "../components/skeleton.js";
 import { haptic } from "../components/haptics.js";
 import { showToast } from "../components/toast.js";
+import { createBottomSheet } from "../components/bottom-sheet.js";
+import { createTorrentDetailSheet } from "../components/torrent-detail-sheet.js";
 import { reconcileTorrentKeys } from "../ux.js";
+import { validateDirectAddUrl } from "../torrents-meta.js";
 
 // ---- Pure helpers (DOM-free, property-tested by pages.test.ts) -------------
 
@@ -225,17 +228,21 @@ export function createTorrentsPage({ signal } = {}) {
   let pollTimer = null;
   let filterKey = "all";
   let torrents = [];
-  let transfer = { downloadSpeed: 0, uploadSpeed: 0, freeSpace: null };
+  let transfer = { downloadSpeed: 0, uploadSpeed: 0, freeSpace: null, altSpeedEnabled: false };
   let hasLoaded = false;
+  let altSpeedBusy = false;
   let pluginsData = null;
   let pluginsError = null;
   let qbtVersion = "";
   let lastError = null;
   const cardEntries = new Map();
 
-  // ---- Header row (refresh + polling hint) --------------------------------
+  // ---- Header row (refresh + add + polling hint) -------------------------
   const head = document.createElement("div");
   head.className = "torrents-head";
+
+  const headActions = document.createElement("div");
+  headActions.className = "torrents-head__actions";
 
   const refreshButton = document.createElement("button");
   refreshButton.type = "button";
@@ -247,11 +254,205 @@ export function createTorrentsPage({ signal } = {}) {
   refreshLabel.textContent = "Refresh";
   refreshButton.append(refreshLabel);
 
+  const addButton = document.createElement("button");
+  addButton.type = "button";
+  addButton.className = "btn btn--sm btn--primary torrents-add-btn";
+  const addIcon = iconElement("plus", { size: 16 });
+  if (addIcon) addButton.append(addIcon);
+  addButton.append(document.createTextNode("Add"));
+
+  headActions.append(refreshButton, addButton);
+
   const pollHint = document.createElement("span");
   pollHint.className = "torrents-poll-hint text-muted";
   pollHint.textContent = "Updates every 3 s while visible";
 
-  head.append(refreshButton, pollHint);
+  head.append(headActions, pollHint);
+
+  // ---- Bulk controls & Turtle Mode ----------------------------------------
+  const controlsBar = document.createElement("div");
+  controlsBar.className = "torrents-controls";
+
+  const pauseAllBtn = document.createElement("button");
+  pauseAllBtn.type = "button";
+  pauseAllBtn.className = "btn btn--sm btn--ghost";
+  pauseAllBtn.textContent = "Pause all";
+
+  const resumeAllBtn = document.createElement("button");
+  resumeAllBtn.type = "button";
+  resumeAllBtn.className = "btn btn--sm btn--ghost";
+  resumeAllBtn.textContent = "Resume all";
+
+  const turtleBtn = document.createElement("button");
+  turtleBtn.type = "button";
+  turtleBtn.className = "btn btn--sm btn--ghost torrents-turtle-btn";
+  turtleBtn.setAttribute("aria-pressed", "false");
+  const turtleIcon = iconElement("gauge", { size: 16 });
+  if (turtleIcon) turtleBtn.append(turtleIcon);
+  const turtleLabel = document.createElement("span");
+  turtleLabel.textContent = "Turtle";
+  turtleBtn.append(turtleLabel);
+
+  controlsBar.append(pauseAllBtn, resumeAllBtn, turtleBtn);
+
+  function paintTurtle() {
+    const enabled = Boolean(transfer?.altSpeedEnabled);
+    turtleBtn.setAttribute("aria-pressed", String(enabled));
+    turtleBtn.classList.toggle("is-active", enabled);
+    turtleLabel.textContent = enabled ? "Turtle: On" : "Turtle: Off";
+  }
+
+  // ---- Direct add bottom sheet --------------------------------------------
+  const addSheet = createBottomSheet({
+    title: "Add Torrent",
+    snapPoints: ["full"],
+    className: "torrent-add-sheet",
+  });
+  const addForm = document.createElement("form");
+  addForm.className = "torrent-add-form";
+  addForm.noValidate = true;
+
+  const addUrlLabel = document.createElement("label");
+  addUrlLabel.className = "discover-section";
+  const addUrlSpan = document.createElement("span");
+  addUrlSpan.className = "discover-label";
+  addUrlSpan.textContent = "Magnet link or .torrent URL";
+  const addUrlInput = document.createElement("input");
+  addUrlInput.type = "text";
+  addUrlInput.className = "input";
+  addUrlInput.placeholder = "magnet:?xt=urn:btih:… or https://…";
+  addUrlInput.setAttribute("autocomplete", "off");
+  addUrlInput.setAttribute("autocapitalize", "off");
+  addUrlInput.setAttribute("spellcheck", "false");
+  addUrlLabel.append(addUrlSpan, addUrlInput);
+
+  const addSaveLabel = document.createElement("label");
+  addSaveLabel.className = "discover-section";
+  const addSaveSpan = document.createElement("span");
+  addSaveSpan.className = "discover-label";
+  addSaveSpan.textContent = "Category (optional)";
+  const addCategoryInput = document.createElement("input");
+  addCategoryInput.type = "text";
+  addCategoryInput.className = "input";
+  addCategoryInput.placeholder = "Movies or TV";
+  addSaveLabel.append(addSaveSpan, addCategoryInput);
+
+  const addError = document.createElement("p");
+  addError.className = "settings-field__error";
+  addError.setAttribute("role", "alert");
+  addError.hidden = true;
+
+  const addSubmit = document.createElement("button");
+  addSubmit.type = "submit";
+  addSubmit.className = "btn btn--primary torrent-add-submit";
+  addSubmit.textContent = "Add to qBittorrent";
+
+  addForm.append(addUrlLabel, addSaveLabel, addError, addSubmit);
+  addSheet.setContent(addForm);
+
+  addButton.addEventListener("click", () => {
+    haptic(6);
+    addError.hidden = true;
+    addError.textContent = "";
+    addSheet.open();
+  });
+
+  addForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (destroyed || addSubmit.disabled) return;
+    const check = validateDirectAddUrl(addUrlInput.value);
+    if (!check.ok) {
+      addError.textContent = check.error;
+      addError.hidden = false;
+      addUrlInput.focus();
+      return;
+    }
+    addError.hidden = true;
+    addSubmit.disabled = true;
+    addSubmit.textContent = "Adding…";
+    try {
+      const payload = { url: check.value };
+      const cat = addCategoryInput.value.trim();
+      if (cat) payload.category = cat;
+      await api.qbtAdd(payload, { signal: signal ?? undefined });
+      if (destroyed) return;
+      addUrlInput.value = "";
+      addCategoryInput.value = "";
+      addSheet.close();
+      haptic(8);
+      showToast("Added to qBittorrent", { type: "success" });
+      void loadTorrents({ initial: false });
+    } catch (err) {
+      if (destroyed) return;
+      addError.textContent = err?.message || "Could not add torrent.";
+      addError.hidden = false;
+    } finally {
+      addSubmit.disabled = false;
+      addSubmit.textContent = "Add to qBittorrent";
+    }
+  });
+
+  // ---- Torrent detail bottom sheet ----------------------------------------
+  const detailSheet = createTorrentDetailSheet({
+    signal,
+    formatEta,
+    onDeleted(hash) {
+      torrents = torrents.filter((row) => row.hash !== hash);
+      renderList({ preserveFocus: false });
+    },
+  });
+
+  async function runBulk(action, button) {
+    if (destroyed || button.disabled) return;
+    haptic(6);
+    button.disabled = true;
+    try {
+      await api.qbtBulkAction(action, { signal: signal ?? undefined });
+      if (destroyed) return;
+      showToast(action === "pause" ? "All torrents paused" : "All torrents resumed", {
+        type: "success",
+      });
+      void loadTorrents({ initial: false });
+    } catch (err) {
+      if (destroyed) return;
+      showToast(err?.message || "Could not update all torrents", {
+        type: "error",
+      });
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  pauseAllBtn.addEventListener("click", () => void runBulk("pause", pauseAllBtn));
+  resumeAllBtn.addEventListener("click", () => void runBulk("resume", resumeAllBtn));
+
+  turtleBtn.addEventListener("click", async () => {
+    if (destroyed || altSpeedBusy) return;
+    const prev = Boolean(transfer?.altSpeedEnabled);
+    const next = !prev;
+    altSpeedBusy = true;
+    turtleBtn.disabled = true;
+    transfer = { ...transfer, altSpeedEnabled: next };
+    paintTurtle();
+    haptic(6);
+    try {
+      await api.qbtSetSpeedMode(next, { signal: signal ?? undefined });
+      if (destroyed) return;
+      showToast(next ? "Turtle Mode enabled" : "Turtle Mode disabled", {
+        type: "success",
+      });
+    } catch (err) {
+      if (destroyed) return;
+      transfer = { ...transfer, altSpeedEnabled: prev };
+      paintTurtle();
+      showToast(err?.message || "Could not toggle Turtle Mode", {
+        type: "error",
+      });
+    } finally {
+      altSpeedBusy = false;
+      turtleBtn.disabled = false;
+    }
+  });
 
   // ---- Speed stat cards ---------------------------------------------------
   const stats = document.createElement("div");
@@ -394,15 +595,17 @@ export function createTorrentsPage({ signal } = {}) {
       el.hidden = !visible.has(name);
     }
     head.hidden = tabKey === "plugins";
+    controlsBar.hidden = tabKey === "plugins";
     staleBanner.hidden = tabKey === "plugins" || !(lastError && hasLoaded && torrents.length > 0);
   }
   applyTab();
 
-  section.append(head, tabWrap, staleBanner, stats, filterWrap, listHost, pluginCard);
+  section.append(head, tabWrap, controlsBar, staleBanner, stats, filterWrap, listHost, pluginCard);
 
   // ---- Rendering ----------------------------------------------------------
 
   function updateStats() {
+    paintTurtle();
     downloadCard.valueEl.textContent = formatSpeed(transfer?.downloadSpeed ?? 0);
     uploadCard.valueEl.textContent = formatSpeed(transfer?.uploadSpeed ?? 0);
     const free = transfer?.freeSpace;
@@ -674,8 +877,16 @@ export function createTorrentsPage({ signal } = {}) {
       row,
     };
 
-    actionButton.addEventListener("click", () => {
+    actionButton.addEventListener("click", (event) => {
+      event.stopPropagation();
       void handleTorrentAction(entry.row, entry.action, actionButton);
+    });
+
+    card.classList.add("torrent-card--interactive");
+    card.addEventListener("click", (event) => {
+      if (event.target?.closest?.("button")) return;
+      haptic(6);
+      detailSheet.open(entry.row);
     });
 
     card.append(top, progressWrap, meta, actionButton);
@@ -915,6 +1126,8 @@ export function createTorrentsPage({ signal } = {}) {
     viewGeneration += 1;
     stopPolling();
     document.removeEventListener("visibilitychange", handleVisibility);
+    addSheet.destroy();
+    detailSheet.destroy();
   }
 
   signal?.addEventListener("abort", cleanup, { once: true });
