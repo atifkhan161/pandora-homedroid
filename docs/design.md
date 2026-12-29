@@ -32,7 +32,7 @@ Browser (PWA, vanilla JS ES modules, Basecoat CSS/JS)
 | `server/app.ts` | Request handler: API dispatch, static serving, SPA fallback, path safety | `handleRequest(req, opts)`, `resolveStaticPath(publicDir, pathname)`, `resolveServerConfig(env)` |
 | `server/index.ts` | `Bun.serve` entry, binds `HOST`/`PORT`, logs address | — |
 | `server/lib/settings.ts` | Load/save settings, env fallback, masking, path resolution | `settingsPath(env)`, `loadSettings()`, `saveSettings(patch)`, `maskedView()`, `resolveField()` |
-| `server/lib/tmdb.ts` | Allowlisted TMDB client, auth, normalization, TTL cache | `tmdbAuth(credential)`, `listPath(type, filter, params)`, `normalizeCard(raw, type)`, `TmdbClient` |
+| `server/lib/tmdb.ts` | Allowlisted TMDB client, auth, bounded transient retry, normalization, TTL cache | `tmdbAuth(credential)`, `fetchTmdbJson(req, credential, opts)`, `listPath(type, filter, params)`, `normalizeCard(raw, type)`, `TmdbClient`, `TmdbRetryOptions` |
 | `server/lib/match.ts` | Pure title filter/rank | `normalizeName(s)`, `tokenize(s)`, `filterAndRank(results, {title, year, season})` |
 | `server/lib/qbt.ts` | qBittorrent client: auth, search lifecycle, download, torrents, plugins | `QbtClient`, `guardBaseUrl(url)`, `resolvePluginName(result, plugins)`; `QbtClient.search(pattern, {plugin?})` validates `plugin` against the fetched enabled list (R11.3); `QbtPlugin` carries `fullName` for pill labels |
 | `server/lib/cache.ts` | In-memory TTL cache | `TtlCache` |
@@ -87,6 +87,7 @@ Error shape: `{ "error": { "code": string, "message": string } }` with appropria
 ## 3. Error handling
 
 - Upstream calls use an 8 s timeout (`AbortSignal.timeout`).
+- TMDB requests retry transient failures (network errors, timeouts, HTTP 5xx, HTTP 429, non-JSON/HTML CloudFront 403 blocks, malformed 2xx JSON) up to 2 times with equal-jitter exponential backoff (base 300 ms, cap 2 s; `Retry-After` honored and capped). Auth failures (HTTP 401 and TMDB JSON error bodies on 403), 404 and other 4xx are never retried. A transient HTML 403 maps to `tmdb_error` (HTTP 502), never `tmdb_auth_failed`/`tmdb_not_configured`. Both the TMDB proxy and `POST /api/settings/test` use the same `fetchTmdbJson` helper.
 - Typed errors: `TmdbNotConfiguredError`, `TmdbError`, `QbtNotConfiguredError`, `QbtAuthError`, `QbtUnreachableError`, `QbtSearchError` (with `code: "search_slots_full" | "no_plugins"`), `ValidationError`.
 - Search cleanup (`stop` + `delete`) runs in `finally` on success, timeout, and error.
 - Frontend maps error codes to actionable messages and links (`/settings`, `/torrents`).
@@ -131,3 +132,4 @@ Each property is a universal statement checked by a property test in `tests/prop
 | CP24 | For any tab key, the visible sections are a non-empty subset of the page sections, unknown keys fall back to the Torrents tab, and the two tabs partition all sections | Invariant | R8.1 | `pages.test.ts` |
 | CP25 | For any plugin selection, the search client sends `plugins=<name>` only when the name is in the live enabled list (else a validation error and no job started), sends `plugins=enabled` when no plugin is given, and always stops and deletes the job | Invariant | R11.3 | `qbt.test.ts` |
 | CP26 | For any plugin list, the pill builder emits "all" plus every enabled plugin (sorted by label) with exactly one selection, selects `yts` only when present and enabled, and never selects a missing or disabled plugin | Invariant | R11.1, R11.2 | `pages.test.ts` |
+| CP33 | For any sequence of transient TMDB failures within the retry budget (network, timeout, 5xx, 429, HTML 403, invalid body), the client retries with bounded backoff and succeeds if a later attempt succeeds, otherwise throws a non-credential typed error after exactly `maxRetries + 1` fetches; 401, TMDB JSON 403 and 404 fetch once and map to their typed errors | Invariant | R3.7 | `tmdb.test.ts` |

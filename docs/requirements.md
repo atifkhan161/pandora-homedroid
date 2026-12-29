@@ -34,6 +34,7 @@ Source of scope and verified API facts: [`PLAN.md`](./PLAN.md) and [`RESEARCH.md
 - **R3.4** WHEN TMDB returns a list or detail response, THE SYSTEM SHALL normalize it to the card shape (`id`, `title`, `posterPath`, `backdropPath`, `year`, `rating`, `overview`) plus pagination metadata.
 - **R3.5** THE SYSTEM SHALL cache TMDB responses in memory (5 minutes for lists/details, 1 hour for genres) and stop pagination at `total_pages` or TMDB's 500-page cap.
 - **R3.6** WHEN TMDB returns an error or credentials are missing, THE SYSTEM SHALL map it to a typed JSON error with a readable message.
+- **R3.7** WHEN a TMDB request fails transiently (network error, timeout, HTTP 5xx, HTTP 429, malformed 2xx body, or a non-TMDB/HTML HTTP 403 gateway block), THE SYSTEM SHALL retry up to 2 times with bounded exponential backoff (honoring and capping `Retry-After` on 429); THE SYSTEM SHALL NOT retry HTTP 401, TMDB JSON 403 credential errors, 404, or other 4xx responses, and a transient 403 SHALL be reported as an upstream error, never as a missing or invalid credential.
 
 ## R4 — qBittorrent backend and title matcher
 

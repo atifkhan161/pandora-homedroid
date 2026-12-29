@@ -9,6 +9,7 @@ import {
   TmdbClient,
   isMediaType,
   type MediaType,
+  type TmdbRetryOptions,
 } from "../lib/tmdb.ts";
 import { resolveSettings } from "../lib/settings.ts";
 
@@ -17,6 +18,7 @@ export interface TmdbRouteContext {
   fetchImpl: FetchLike;
   cache?: TtlCache<unknown>;
   timeoutMs?: number;
+  retry?: TmdbRetryOptions;
 }
 
 // One process-wide cache so repeated browser requests hit it across route calls.
@@ -132,11 +134,13 @@ export async function handleTmdb(
     const segments = rest.split("/").map(decodeSegment);
 
     const credential = resolveSettings({ env: ctx.env }).tmdbCredential;
+    const retry: TmdbRetryOptions = { ...ctx.retry };
+    if (ctx.timeoutMs !== undefined) retry.timeoutMs = ctx.timeoutMs;
     const client = new TmdbClient({
       credential,
       fetchImpl: ctx.fetchImpl,
       cache: ctx.cache ?? sharedCache,
-      timeoutMs: ctx.timeoutMs,
+      ...retry,
     });
 
     if (segments.length === 1) {

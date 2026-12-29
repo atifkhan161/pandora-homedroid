@@ -7,13 +7,16 @@ import {
   MOVIE_FILTERS,
   TMDB_GENRES_TTL_MS,
   TMDB_LIST_TTL_MS,
+  TMDB_MAX_RETRIES,
   TV_FILTERS,
   TmdbClient,
+  TmdbError,
   listPath,
   normalizeCard,
   normalizeList,
   tmdbAuth,
   type MediaType,
+  type TmdbRetryOptions,
 } from "../../server/lib/tmdb.ts";
 
 import path from "node:path";
@@ -82,12 +85,19 @@ function getRequest(pathname: string): Request {
   return new Request(`http://localhost${pathname}`);
 }
 
+const FAST_RETRY: TmdbRetryOptions = {
+  retryBaseDelayMs: 0,
+  sleep: async () => {},
+  random: () => 0,
+};
+
 async function callRoute(
   pathname: string,
   options: {
     env?: Record<string, string>;
     fetchImpl: FetchLike;
     cache?: TtlCache<unknown>;
+    retry?: TmdbRetryOptions;
   },
 ): Promise<Response> {
   return handleRequest(getRequest(pathname), {
@@ -95,6 +105,7 @@ async function callRoute(
     env: options.env ?? emptyEnv(),
     fetchImpl: options.fetchImpl,
     tmdbCache: options.cache ?? new TtlCache<unknown>(),
+    tmdbRetry: options.retry ?? FAST_RETRY,
   });
 }
 
@@ -568,6 +579,270 @@ describe("CP11 — TMDB normalization, pagination and cache (R3.4, R3.5)", () =>
     now = TMDB_GENRES_TTL_MS;
     await genreClient.genres("movie");
     expect(genreCalls.length).toBe(2);
+  });
+});
+
+// ---------- CP33 — transient retry (R3.7) ----------
+
+describe("CP33 — TMDB transient retry (R3.7)", () => {
+  const failureKinds = [
+    "network",
+    "timeout",
+    "http500",
+    "http502",
+    "http503",
+    "rate429",
+    "cf403",
+    "invalidJson",
+  ] as const;
+  type FailureKind = (typeof failureKinds)[number];
+
+  function fail(kind: FailureKind): Response {
+    switch (kind) {
+      case "network":
+        throw new TypeError("fetch failed");
+      case "timeout": {
+        const err = new Error("The operation timed out");
+        err.name = "TimeoutError";
+        throw err;
+      }
+      case "http500":
+        return jsonResponse({}, 500);
+      case "http502":
+        return new Response("bad gateway", { status: 502 });
+      case "http503":
+        return new Response("service unavailable", { status: 503 });
+      case "rate429":
+        return new Response("rate limited", {
+          status: 429,
+          headers: { "retry-after": "0.1" },
+        });
+      case "cf403":
+        return new Response(
+          "<html><body>403 ERROR The request could not be satisfied.</body></html>",
+          { status: 403, headers: { "content-type": "text/html" } },
+        );
+      case "invalidJson":
+        return new Response("not json", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+    }
+  }
+
+  test("CP33/R3.7: transient failures retry with bounded backoff and succeed within budget", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom(...failureKinds), {
+          maxLength: TMDB_MAX_RETRIES,
+        }),
+        async (failures) => {
+          let calls = 0;
+          const delays: number[] = [];
+          const fetchImpl: FetchLike = async () => {
+            const kind = failures[calls];
+            calls += 1;
+            if (kind === undefined) {
+              return tmdbList([{ id: 1, title: "Recovered" }]);
+            }
+            return fail(kind);
+          };
+          const client = new TmdbClient({
+            credential: "retry-key-1234",
+            fetchImpl,
+            cache: new TtlCache<unknown>(),
+            maxRetries: TMDB_MAX_RETRIES,
+            retryBaseDelayMs: 300,
+            retryMaxDelayMs: 2000,
+            random: () => 0,
+            sleep: async (ms) => {
+              delays.push(ms);
+            },
+          });
+          const list = await client.list("movie", "popular", { page: 1 });
+          expect(list.results[0]?.title).toBe("Recovered");
+          expect(calls).toBe(failures.length + 1);
+          expect(delays.length).toBe(failures.length);
+          for (const delay of delays) {
+            expect(delay).toBeGreaterThanOrEqual(0);
+            expect(delay).toBeLessThanOrEqual(2000);
+          }
+          if (delays.length === 2) {
+            expect(delays[1]!).toBeGreaterThan(delays[0]!);
+          }
+          await client.list("movie", "popular", { page: 1 });
+          expect(calls).toBe(failures.length + 1);
+        },
+      ),
+      { numRuns: 30 },
+    );
+  });
+
+  test("CP33/R3.7: retryable failures exhaust the budget without a credential error", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...failureKinds), async (kind) => {
+        let calls = 0;
+        const fetchImpl: FetchLike = async () => {
+          calls += 1;
+          return fail(kind);
+        };
+        const client = new TmdbClient({
+          credential: "retry-exhaust-key",
+          fetchImpl,
+          cache: new TtlCache<unknown>(),
+          maxRetries: 2,
+          retryBaseDelayMs: 100,
+          retryMaxDelayMs: 1000,
+          random: () => 0,
+          sleep: async () => {},
+        });
+        let caught: unknown;
+        try {
+          await client.list("movie", "popular", { page: 1 });
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(TmdbError);
+        const error = caught as TmdbError;
+        expect(calls).toBe(3);
+        if (kind === "network" || kind === "timeout") {
+          expect(error.code).toBe("tmdb_unreachable");
+        } else {
+          expect(error.code).toBe("tmdb_error");
+        }
+        expect(error.status).toBe(502);
+        expect(error.code).not.toBe("tmdb_auth_failed");
+        expect(error.message.toLowerCase()).not.toContain("check the api key");
+      }),
+      { numRuns: 20 },
+    );
+  });
+
+  test("CP33/R3.7: credential, forbidden-credential and not-found errors fetch once", async () => {
+    const cases: Array<{
+      response: () => Response;
+      code: string;
+      status: number;
+    }> = [
+      {
+        response: () =>
+          jsonResponse(
+            { success: false, status_code: 7, status_message: "Invalid API key" },
+            401,
+          ),
+        code: "tmdb_auth_failed",
+        status: 401,
+      },
+      {
+        response: () =>
+          jsonResponse(
+            {
+              success: false,
+              status_code: 10,
+              status_message: "Suspended API key",
+            },
+            403,
+          ),
+        code: "tmdb_auth_failed",
+        status: 401,
+      },
+      {
+        response: () =>
+          jsonResponse(
+            {
+              success: false,
+              status_code: 34,
+              status_message: "The resource you requested could not be found.",
+            },
+            404,
+          ),
+        code: "tmdb_not_found",
+        status: 404,
+      },
+      {
+        response: () => jsonResponse({ success: false, status_code: 5 }, 400),
+        code: "tmdb_error",
+        status: 502,
+      },
+    ];
+    for (const item of cases) {
+      let calls = 0;
+      const client = new TmdbClient({
+        credential: "never-retry-key-1234",
+        fetchImpl: async () => {
+          calls += 1;
+          return item.response();
+        },
+        cache: new TtlCache<unknown>(),
+        maxRetries: 2,
+        retryBaseDelayMs: 100,
+        retryMaxDelayMs: 1000,
+        sleep: async () => {},
+      });
+      let caught: unknown;
+      try {
+        await client.details("movie", 550);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(TmdbError);
+      const error = caught as TmdbError;
+      expect(error.code).toBe(item.code);
+      expect(error.status).toBe(item.status);
+      expect(calls).toBe(1);
+    }
+  });
+
+  test("CP33/R3.7: 429 honors Retry-After and caps it at the max backoff", async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    const client = new TmdbClient({
+      credential: "rate-key-1234",
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response("rate limited", {
+            status: 429,
+            headers: { "retry-after": "1" },
+          });
+        }
+        return tmdbList([{ id: 7, title: "After backoff" }]);
+      },
+      cache: new TtlCache<unknown>(),
+      maxRetries: 2,
+      retryBaseDelayMs: 100,
+      retryMaxDelayMs: 500,
+      random: () => 0,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    });
+    const list = await client.list("movie", "popular", { page: 1 });
+    expect(list.results[0]?.title).toBe("After backoff");
+    expect(calls).toBe(2);
+    expect(delays).toEqual([500]);
+  });
+
+  test("CP33/R3.7: a transient CloudFront 403 retries and lists movies without an auth error", async () => {
+    let calls = 0;
+    const fetchImpl: FetchLike = async () => {
+      calls += 1;
+      if (calls === 1) return fail("cf403");
+      return tmdbList([{ id: 42, title: "Recovered" }]);
+    };
+    const res = await callRoute("/api/tmdb/movies/popular", {
+      env: emptyEnv({ TMDB_API_KEY: "cf-key-1234" }),
+      fetchImpl,
+      retry: {
+        retryBaseDelayMs: 0,
+        sleep: async () => {},
+        random: () => 0,
+      },
+    });
+    expect(res.status).toBe(200);
+    const body = await readJsonBody(res);
+    expect(body.results[0].title).toBe("Recovered");
+    expect(calls).toBe(2);
   });
 });
 

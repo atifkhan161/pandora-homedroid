@@ -6,6 +6,7 @@ import { handleTmdb } from "./routes/tmdb.ts";
 import { handleWatchlist } from "./routes/watchlist.ts";
 import type { TtlCache } from "./lib/cache.ts";
 import type { FetchLike } from "./lib/http.ts";
+import type { TmdbRetryOptions } from "./lib/tmdb.ts";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8787;
@@ -21,6 +22,7 @@ export interface HandleOptions {
   fetchImpl?: FetchLike;
   tmdbCache?: TtlCache<unknown>;
   tmdbTimeoutMs?: number;
+  tmdbRetry?: TmdbRetryOptions;
   qbtTimeoutMs?: number;
   qbtPollIntervalMs?: number;
   qbtSearchTimeoutMs?: number;
@@ -171,6 +173,7 @@ export async function handleRequest(
       return handleSettings(req, {
         env: opts.env ?? process.env,
         fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
+        retry: opts.tmdbRetry,
       });
     }
     if (pathname === "/api/tmdb" || pathname.startsWith("/api/tmdb/")) {
@@ -179,6 +182,7 @@ export async function handleRequest(
         fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)),
         cache: opts.tmdbCache,
         timeoutMs: opts.tmdbTimeoutMs,
+        retry: opts.tmdbRetry,
       });
     }
     if (pathname === "/api/qbt" || pathname.startsWith("/api/qbt/")) {

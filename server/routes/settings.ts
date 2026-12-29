@@ -1,5 +1,6 @@
 import { ValidationError, toErrorResponse } from "../lib/errors.ts";
 import { errorResponse, guardBaseUrl, jsonResponse, type FetchLike } from "../lib/http.ts";
+import { fetchTmdbJson, type TmdbRetryOptions } from "../lib/tmdb.ts";
 import {
   FIELD_NAMES,
   maskedView,
@@ -12,6 +13,7 @@ import {
 export interface SettingsRouteContext {
   env: Record<string, string | undefined>;
   fetchImpl: FetchLike;
+  retry?: TmdbRetryOptions;
 }
 
 const TIMEOUT_MS = 8000;
@@ -97,52 +99,15 @@ async function testTmdb(ctx: SettingsRouteContext): Promise<Response> {
     );
   }
 
-  const url = new URL("https://api.themoviedb.org/3/configuration");
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (credential.startsWith("eyJ")) {
-    headers.Authorization = `Bearer ${credential}`;
-  } else {
-    url.searchParams.set("api_key", credential);
-  }
-
-  let res: Response;
-  try {
-    res = await ctx.fetchImpl(url.toString(), {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (err) {
-    return errorResponse(
-      502,
-      "tmdb_unreachable",
-      isTimeoutError(err)
-        ? "TMDB request timed out. Check the server's network connection and try again."
-        : "Could not reach TMDB. Check the server's network connection and try again.",
-    );
-  }
-
-  if (res.status === 401 || res.status === 403) {
-    return errorResponse(
-      401,
-      "tmdb_auth_failed",
-      `TMDB rejected the credential (HTTP ${res.status}). Check the API key or Read Access Token in Settings.`,
-    );
-  }
-  if (!res.ok) {
-    return errorResponse(
-      502,
-      "tmdb_error",
-      `TMDB returned HTTP ${res.status}.`,
-    );
-  }
-
-  let data: unknown = null;
-  try {
-    data = await res.json();
-  } catch {
-    // A 2xx without JSON still proves the endpoint responded.
-  }
+  const data = await fetchTmdbJson(
+    { path: "/3/configuration", params: {} },
+    credential,
+    {
+      ...ctx.retry,
+      fetchImpl: ctx.fetchImpl,
+      timeoutMs: ctx.retry?.timeoutMs ?? TIMEOUT_MS,
+    },
+  );
   const images = (data as { images?: { secure_base_url?: unknown; base_url?: unknown } } | null)
     ?.images;
   const baseUrl =
@@ -151,7 +116,7 @@ async function testTmdb(ctx: SettingsRouteContext): Promise<Response> {
       : typeof images?.base_url === "string"
         ? images.base_url
         : undefined;
-  const diagnostics = [`TMDB configuration endpoint responded (HTTP ${res.status})`];
+  const diagnostics = ["TMDB configuration endpoint responded (HTTP 200)"];
   if (baseUrl) diagnostics.push(`Image base URL: ${baseUrl}`);
 
   return jsonResponse({

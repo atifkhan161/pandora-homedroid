@@ -87,6 +87,7 @@ Note: `public/sw.js` precaches every JS module; `tests/property/pwa.test.ts` fai
 - Download: `POST /api/v2/search/downloadTorrent` (`torrentUrl`, `pluginName`; POST-only on ≥ 5.3), fallback `POST /api/v2/torrents/add` (`urls=`).
 - Backend title filter/rank (`server/lib/match.ts`): normalize case/diacritics/punctuation, drop stop-words, token/prefix match, year/season boost, rank by seeders; cap 50 rows.
 - Torrent list: `/api/v2/torrents/info`, `/transfer/info`, `/torrents/stop|start`; diagnostics `/app/version`, `/search/plugins`, plugin install helper `/search/installPlugin`.
+- **Transient retry (`server/lib/tmdb.ts` `fetchTmdbJson`)**: network errors, timeouts, 5xx, 429 (`Retry-After` honored/capped), malformed 2xx bodies, and non-TMDB/HTML CloudFront 403 blocks retry up to 2 times with bounded exponential backoff (base 300 ms, cap 2 s). Do **not** retry 401, TMDB JSON 403 credential errors, 404 or other 4xx. A transient HTML 403 maps to `tmdb_error` (502), never `tmdb_auth_failed`/`tmdb_not_configured`. `POST /api/settings/test` uses the same helper.
 - **qBittorrent search needs Python + installed search plugins on the host** — Homedroid's qBittorrent module ships neither; surface readable diagnostics instead of a dead search.
 - Base URL guard: only `http`/`https`, strip credentials.
 

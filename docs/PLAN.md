@@ -147,7 +147,7 @@ Full notes: [`RESEARCH.md` §4](./RESEARCH.md#4-shadcnui-in-vanilla-js--basecoat
 
 Watchlist API errors: malformed JSON/validation → `400`, unknown path → `404`, wrong method → `405`, storage failure → `500`, all with JSON error shape. The browser never receives secrets; watchlist calls are same-origin under `/api/watchlist*`.
 
-TMDB proxy is **allowlisted** (enum of upstream paths + fixed query params), not an open proxy. In-memory TTL cache: 5 min lists/details, 1 h genres. qBittorrent routes are never cached.
+TMDB proxy is **allowlisted** (enum of upstream paths + fixed query params), not an open proxy. In-memory TTL cache: 5 min lists/details, 1 h genres. Transient TMDB failures (network/timeout, 5xx, 429, HTML CloudFront 403, malformed body) retry up to 2 times with bounded backoff; auth/404 are not retried and HTML 403 is reported as upstream (`tmdb_error`), not a credential error (R3.7). qBittorrent routes are never cached.
 
 ### 5.2 Torrent search flow (`POST /api/qbt/search`)
 
@@ -349,7 +349,7 @@ pandora-homedroid/
 
 1. **Scaffold** — `package.json` (`basecoat-css` dep; scripts), `bun.lock`, tsconfig, `.homedroid/pipeline.json`, `scripts/build.ts` (copy vendor assets), Bun server skeleton with `/api/health` + static serving + SPA fallback + startup log of `PORT`/`HOST`. ✅ `bun run build && bun run start` serves index and health.
 2. **Settings** — settings lib (path resolution, env fallback, 0600 save, mask, source), routes, TMDB/qbt test calls, unit tests. ✅ Round-trip, masking, env fallback tests pass.
-3. **TMDB backend** — allowlisted proxy, normalization, TTL cache, error mapping; unit tests with stubbed fetch. ✅ All filter keys covered, v3 key vs v4 token auto-detect tested.
+3. **TMDB backend** — allowlisted proxy, normalization, TTL cache, error mapping, bounded transient retry with backoff/`Retry-After` and CloudFront-403 classification; unit tests with stubbed fetch. ✅ All filter keys covered, v3 key vs v4 token auto-detect tested, CP33 retry/exhaustion/non-retryable cases pass.
 4. **qBittorrent backend** — auth (API key + cookie login + 403 retry), search lifecycle with cleanup, `match.ts` filter/rank, download with fallback, torrent list/pause/resume/plugins/install-plugin; unit tests with stubbed fetch. ✅ Match tests cover accents, punctuation, year/season boost, false-positive rejection; job cleanup asserted.
 5. **Mobile shell + Basecoat (phone first)** — `index.html` with mobile meta, CSS (system fonts, safe areas, `100dvh`, press states), router with View Transitions, app shell = large-title header + 5-tab bottom bar, native components (`tab-bar`, `app-header`, `bottom-sheet`, `segmented`, `chip-scroller`, `poster-card`, `transitions`, `haptics`), theme, offline banner, manifest + icons + `sw.js`. Built and checked at **390×844** before anything else. ✅ Shell navigates between all routes without reload, tab bar respects home indicator, SW registers on localhost.
 6. **Browse pages (mobile)** — infinite list controller, 2-column poster grid, Movies + TV pages with every filter chip row + Discover **bottom sheet**, Search page with recent searches. ✅ At 390×844 infinite scroll loads pages 1→2→3, stops at end, resets on filter change; filter chips scroll-snap natively.

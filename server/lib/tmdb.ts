@@ -8,6 +8,9 @@ export const TMDB_DETAILS_TTL_MS = 5 * 60 * 1000;
 export const TMDB_GENRES_TTL_MS = 60 * 60 * 1000;
 export const TMDB_TIMEOUT_MS = 8000;
 export const TMDB_MAX_PAGE = 500;
+export const TMDB_MAX_RETRIES = 2;
+export const TMDB_RETRY_BASE_DELAY_MS = 300;
+export const TMDB_RETRY_MAX_DELAY_MS = 2000;
 
 export type MediaType = "movie" | "tv";
 
@@ -572,25 +575,331 @@ function isTimeoutLike(err: unknown): boolean {
   return name === "TimeoutError" || name === "AbortError";
 }
 
-export interface TmdbClientOptions {
+export interface TmdbRetryOptions {
+  timeoutMs?: number;
+  maxRetries?: number;
+  retryBaseDelayMs?: number;
+  retryMaxDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+}
+
+function positiveNumberOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
+}
+
+function nonNegativeNumberOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : fallback;
+}
+
+function retryCountOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : fallback;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+    return undefined;
+  }
+  const date = Date.parse(trimmed);
+  if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+  return undefined;
+}
+
+function retryDelayMs(
+  attempt: number,
+  baseDelayMs: number,
+  maxDelayMs: number,
+  retryAfterMs: number | undefined,
+  random: () => number,
+): number {
+  const exponential = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
+  const half = exponential / 2;
+  const raw = random();
+  const unit = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0;
+  const jittered = Math.floor(half + unit * (exponential - half));
+  if (
+    retryAfterMs !== undefined &&
+    Number.isFinite(retryAfterMs) &&
+    retryAfterMs > 0
+  ) {
+    return Math.min(maxDelayMs, Math.max(jittered, Math.ceil(retryAfterMs)));
+  }
+  return jittered;
+}
+
+async function drainResponseBody(res: Response): Promise<void> {
+  try {
+    await res.body?.cancel();
+  } catch {
+    // body may already be consumed or locked; nothing to release
+  }
+}
+
+async function readResponseText(res: Response): Promise<string> {
+  try {
+    return await res.text();
+  } catch {
+    return "";
+  }
+}
+
+function isTmdbJsonErrorBody(bodyText: string): boolean {
+  if (bodyText.trim() === "") return false;
+  try {
+    const parsed: unknown = JSON.parse(bodyText);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    const obj = parsed as Record<string, unknown>;
+    return (
+      typeof obj.status_code === "number" ||
+      typeof obj.status_message === "string" ||
+      obj.success === false
+    );
+  } catch {
+    return false;
+  }
+}
+
+interface TmdbAttemptSuccess {
+  ok: true;
+  data: unknown;
+}
+
+interface TmdbAttemptFailure {
+  ok: false;
+  retryable: boolean;
+  retryAfterMs?: number;
+  error: TmdbError;
+}
+
+type TmdbAttemptResult = TmdbAttemptSuccess | TmdbAttemptFailure;
+
+export interface TmdbRequestOptions extends TmdbRetryOptions {
+  fetchImpl: FetchLike;
+}
+
+/**
+ * Perform one allowlisted TMDB GET with bounded retries for transient
+ * failures (network errors, timeouts, 5xx, 429, HTML/CloudFront 403 blocks and
+ * malformed 2xx bodies). Credential errors (401, TMDB JSON 403), 404 and other
+ * 4xx responses are never retried.
+ */
+export async function fetchTmdbJson(
+  req: UpstreamRequest,
+  credential: string,
+  options: TmdbRequestOptions,
+): Promise<unknown> {
+  const auth = tmdbAuth(credential);
+  const url = new URL(req.path, TMDB_BASE_URL);
+  for (const [key, value] of Object.entries(req.params)) {
+    url.searchParams.set(key, value);
+  }
+  for (const [key, value] of Object.entries(auth.params)) {
+    url.searchParams.set(key, value);
+  }
+
+  const timeoutMs = positiveNumberOr(options.timeoutMs, TMDB_TIMEOUT_MS);
+  const maxRetries = retryCountOr(options.maxRetries, TMDB_MAX_RETRIES);
+  const baseDelayMs = nonNegativeNumberOr(
+    options.retryBaseDelayMs,
+    TMDB_RETRY_BASE_DELAY_MS,
+  );
+  const maxDelayMs = Math.max(
+    baseDelayMs,
+    nonNegativeNumberOr(options.retryMaxDelayMs, TMDB_RETRY_MAX_DELAY_MS),
+  );
+  const sleep = options.sleep ?? defaultSleep;
+  const random = options.random ?? Math.random;
+
+  const attemptOnce = async (): Promise<TmdbAttemptResult> => {
+    let res: Response;
+    try {
+      res = await options.fetchImpl(url.toString(), {
+        method: "GET",
+        headers: { accept: "application/json", ...auth.headers },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      if (isTimeoutLike(err)) {
+        return {
+          ok: false,
+          retryable: true,
+          error: new TmdbError(
+            "tmdb_unreachable",
+            "TMDB request timed out. Check the server's network connection and try again.",
+            502,
+          ),
+        };
+      }
+      return {
+        ok: false,
+        retryable: true,
+        error: new TmdbError(
+          "tmdb_unreachable",
+          "Could not reach TMDB. Check the server's network connection and try again.",
+          502,
+        ),
+      };
+    }
+
+    if (res.status === 401) {
+      await drainResponseBody(res);
+      return {
+        ok: false,
+        retryable: false,
+        error: new TmdbError(
+          "tmdb_auth_failed",
+          `TMDB rejected the credential (HTTP ${res.status}). Check the API key or Read Access Token in Settings.`,
+          401,
+        ),
+      };
+    }
+    if (res.status === 403) {
+      const bodyText = await readResponseText(res);
+      if (isTmdbJsonErrorBody(bodyText)) {
+        return {
+          ok: false,
+          retryable: false,
+          error: new TmdbError(
+            "tmdb_auth_failed",
+            `TMDB rejected the credential (HTTP ${res.status}). Check the API key or Read Access Token in Settings.`,
+            401,
+          ),
+        };
+      }
+      return {
+        ok: false,
+        retryable: true,
+        error: new TmdbError(
+          "tmdb_error",
+          "TMDB's CDN temporarily refused the request (HTTP 403). This is a transient block, not a credential problem; try again.",
+          502,
+        ),
+      };
+    }
+    if (res.status === 404) {
+      await drainResponseBody(res);
+      return {
+        ok: false,
+        retryable: false,
+        error: new TmdbError(
+          "tmdb_not_found",
+          "TMDB could not find that title (HTTP 404).",
+          404,
+        ),
+      };
+    }
+    if (res.status === 429) {
+      const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+      await drainResponseBody(res);
+      return {
+        ok: false,
+        retryable: true,
+        retryAfterMs,
+        error: new TmdbError(
+          "tmdb_error",
+          "TMDB rate limit reached (HTTP 429). Try again in a moment.",
+          502,
+        ),
+      };
+    }
+    if (!res.ok) {
+      await drainResponseBody(res);
+      return {
+        ok: false,
+        retryable: res.status >= 500 && res.status <= 599,
+        error: new TmdbError(
+          "tmdb_error",
+          `TMDB returned HTTP ${res.status}.`,
+          502,
+        ),
+      };
+    }
+
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch {
+      return {
+        ok: false,
+        retryable: true,
+        error: new TmdbError(
+          "tmdb_error",
+          "TMDB returned an invalid response.",
+          502,
+        ),
+      };
+    }
+    if (data === null || typeof data !== "object") {
+      return {
+        ok: false,
+        retryable: true,
+        error: new TmdbError(
+          "tmdb_error",
+          "TMDB returned an invalid response.",
+          502,
+        ),
+      };
+    }
+    return { ok: true, data };
+  };
+
+  for (let attempt = 0; ; attempt += 1) {
+    const result = await attemptOnce();
+    if (result.ok) return result.data;
+    if (!result.retryable || attempt >= maxRetries) throw result.error;
+    const delay = retryDelayMs(
+      attempt,
+      baseDelayMs,
+      maxDelayMs,
+      result.retryAfterMs,
+      random,
+    );
+    if (delay > 0) await sleep(delay);
+  }
+}
+
+export interface TmdbClientOptions extends TmdbRetryOptions {
   credential?: string;
   fetchImpl?: FetchLike;
   cache?: TtlCache<unknown>;
-  timeoutMs?: number;
 }
 
 export class TmdbClient {
   private readonly credential?: string;
   private readonly fetchImpl: FetchLike;
   private readonly cache: TtlCache<unknown>;
-  private readonly timeoutMs: number;
+  private readonly retry: TmdbRetryOptions;
 
   constructor(options: TmdbClientOptions = {}) {
     this.credential = options.credential;
     this.fetchImpl =
       options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.cache = options.cache ?? new TtlCache<unknown>();
-    this.timeoutMs = options.timeoutMs ?? TMDB_TIMEOUT_MS;
+    this.retry = {
+      timeoutMs: options.timeoutMs,
+      maxRetries: options.maxRetries,
+      retryBaseDelayMs: options.retryBaseDelayMs,
+      retryMaxDelayMs: options.retryMaxDelayMs,
+      sleep: options.sleep,
+      random: options.random,
+    };
   }
 
   private requireCredential(): string {
@@ -612,77 +921,10 @@ export class TmdbClient {
     req: UpstreamRequest,
     credential: string,
   ): Promise<unknown> {
-    const auth = tmdbAuth(credential);
-    const url = new URL(req.path, TMDB_BASE_URL);
-    for (const [key, value] of Object.entries(req.params)) {
-      url.searchParams.set(key, value);
-    }
-    for (const [key, value] of Object.entries(auth.params)) {
-      url.searchParams.set(key, value);
-    }
-
-    let res: Response;
-    try {
-      res = await this.fetchImpl(url.toString(), {
-        method: "GET",
-        headers: { accept: "application/json", ...auth.headers },
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (err) {
-      if (isTimeoutLike(err)) {
-        throw new TmdbError(
-          "tmdb_unreachable",
-          "TMDB request timed out. Check the server's network connection and try again.",
-          502,
-        );
-      }
-      throw new TmdbError(
-        "tmdb_unreachable",
-        "Could not reach TMDB. Check the server's network connection and try again.",
-        502,
-      );
-    }
-
-    if (res.status === 401 || res.status === 403) {
-      throw new TmdbError(
-        "tmdb_auth_failed",
-        `TMDB rejected the credential (HTTP ${res.status}). Check the API key or Read Access Token in Settings.`,
-        401,
-      );
-    }
-    if (res.status === 404) {
-      throw new TmdbError(
-        "tmdb_not_found",
-        "TMDB could not find that title (HTTP 404).",
-        404,
-      );
-    }
-    if (!res.ok) {
-      throw new TmdbError(
-        "tmdb_error",
-        `TMDB returned HTTP ${res.status}.`,
-        502,
-      );
-    }
-
-    let data: unknown;
-    try {
-      data = await res.json();
-    } catch {
-      throw new TmdbError(
-        "tmdb_error",
-        "TMDB returned an invalid response.",
-        502,
-      );
-    }
-    if (data === null || typeof data !== "object") {
-      throw new TmdbError(
-        "tmdb_error",
-        "TMDB returned an invalid response.",
-        502,
-      );
-    }
-    return data;
+    return await fetchTmdbJson(req, credential, {
+      ...this.retry,
+      fetchImpl: this.fetchImpl,
+    });
   }
 
   private async cached<T>(

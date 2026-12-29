@@ -602,6 +602,11 @@ describe("Settings routes", () => {
       expect(unauthBody.error.code).toBe("tmdb_auth_failed");
       expect(JSON.stringify(unauthBody)).not.toContain("bad-key-1234");
 
+      const fastRetry = {
+        retryBaseDelayMs: 0,
+        sleep: async () => {},
+        random: () => 0,
+      };
       const unreachable = await handleRequest(
         makeJsonRequest("POST", "/api/settings/test", { service: "tmdb" }),
         {
@@ -610,6 +615,7 @@ describe("Settings routes", () => {
           fetchImpl: async () => {
             throw new TypeError("fetch failed");
           },
+          tmdbRetry: fastRetry,
         },
       );
       expect(unreachable.status).toBe(502);
@@ -621,6 +627,7 @@ describe("Settings routes", () => {
           publicDir,
           env,
           fetchImpl: async () => new Response("nope", { status: 500 }),
+          tmdbRetry: fastRetry,
         },
       );
       expect(upstreamError.status).toBe(502);
@@ -632,6 +639,69 @@ describe("Settings routes", () => {
       );
       expect(badService.status).toBe(400);
       expect((await readJsonBody(badService)).error.code).toBe("validation_error");
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  test("POST /api/settings/test tmdb retries transient 403/5xx and never reports HTML 403 as auth failure", async () => {
+    const dir = makeTempDir();
+    try {
+      const env = {
+        PANDORA_DATA_DIR: dir,
+        TMDB_API_KEY: "valid-key-1234",
+      };
+      const fastRetry = {
+        retryBaseDelayMs: 0,
+        sleep: async () => {},
+        random: () => 0,
+      };
+      let calls = 0;
+      const recovered = await handleRequest(
+        makeJsonRequest("POST", "/api/settings/test", { service: "tmdb" }),
+        {
+          publicDir,
+          env,
+          fetchImpl: async () => {
+            calls += 1;
+            if (calls === 1) {
+              return new Response("<html>403 ERROR</html>", {
+                status: 403,
+                headers: { "content-type": "text/html" },
+              });
+            }
+            return new Response(JSON.stringify({ images: {} }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          },
+          tmdbRetry: fastRetry,
+        },
+      );
+      expect(recovered.status).toBe(200);
+      expect(calls).toBe(2);
+
+      let blockedCalls = 0;
+      const blocked = await handleRequest(
+        makeJsonRequest("POST", "/api/settings/test", { service: "tmdb" }),
+        {
+          publicDir,
+          env,
+          fetchImpl: async () => {
+            blockedCalls += 1;
+            return new Response(
+              "<html>403 ERROR The request could not be satisfied.</html>",
+              { status: 403, headers: { "content-type": "text/html" } },
+            );
+          },
+          tmdbRetry: fastRetry,
+        },
+      );
+      expect(blocked.status).toBe(502);
+      const blockedBody = await readJsonBody(blocked);
+      expect(blockedBody.error.code).toBe("tmdb_error");
+      expect(blockedBody.error.code).not.toBe("tmdb_auth_failed");
+      expect(blockedCalls).toBe(3);
     } finally {
       removeDir(dir);
     }

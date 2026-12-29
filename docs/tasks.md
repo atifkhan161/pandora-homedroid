@@ -37,6 +37,13 @@ Implementation tasks derived from [`requirements.md`](./requirements.md), [`desi
   - [x] `classifyTorrentState` / `torrentStateLabel` / `torrentActionForState` taught the 5.x `stopped*` vocabulary (stopped bucket, "Paused" label, Resume action); red→green CP21 test; verified live: Paused ⇄ Downloading badge cycle works on the real qBittorrent.
   - [x] First-party evidence recorded in RESEARCH.md §6 (raw states via `GET /api/qbt/torrents`: both local torrents report `stoppedDL`).
 
+- [x] **P4. Intermittent TMDB failures surfaced as "configure TMDB API key" and only loaded after a manual retry**
+  - _Symptom:_ a transient upstream failure (CloudFront HTML 403, socket reset, timeout, 5xx, 429) returned `tmdb_auth_failed` for 403 or an immediate 502 for other transients; the UI told the user to configure TMDB and a manual Retry then listed movies.
+  - _Requirements:_ R3.7; _Properties:_ CP33 (`tmdb.test.ts`)
+  - [x] Red first: CP33 property tests cover retry-then-success within budget, bounded backoff, `Retry-After` capping, exhaustion to non-credential typed errors, single-fetch 401/TMDB-JSON-403/404/400, and a route-level CloudFront 403 recovery; settings test covers `/api/settings/test` retry and HTML-403 classification.
+  - [x] `fetchTmdbJson` shared retry helper in `server/lib/tmdb.ts` (2 retries, 300 ms base equal-jitter backoff, 2 s cap, 429 `Retry-After` honored/capped); `TmdbClient` and `POST /api/settings/test` both use it; configurable retry options threaded through `HandleOptions`/route contexts for tests.
+  - [x] Docs synced (requirements R3.7, design CP33 + error handling, RESEARCH §2.5, PLAN, AGENTS); `public/sw.js` bumped to `pandora-v10`.
+
 ---
 
 ## Task 11 — Plugin-scoped torrent search (sheet pills)

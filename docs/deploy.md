@@ -46,7 +46,7 @@ The committed **`.homedroid/pipeline.json`** runs `bun test` before each new ver
 
 ### Service worker cache rule (mandatory)
 
-`public/sw.js` precaches every JS module keyed by `const VERSION = "pandora-v<N>"`. **Every deploy must bump `N`** (current: `pandora-v9`), or installed clients keep serving the old precached modules after a redeploy — the app looks updated but runs old code. `tests/property/pwa.test.ts` fails if a new module is added without updating `APP_SHELL`; bump `VERSION` in the same commit as any `public/js/**` change.
+`public/sw.js` precaches every JS module keyed by `const VERSION = "pandora-v<N>"`. **Every deploy must bump `N`** (current: `pandora-v10`), or installed clients keep serving the old precached modules after a redeploy — the app looks updated but runs old code. `tests/property/pwa.test.ts` fails if a new module is added without updating `APP_SHELL`; bump `VERSION` in the same commit as any `public/js/**` change.
 
 ## 3. First-run on the phone
 

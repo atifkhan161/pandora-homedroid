@@ -91,6 +91,14 @@ Sources: TMDB developer docs (<https://developer.themoviedb.org/docs/getting-sta
 - TMDB caps pagination at **500 pages** — infinite scroll stops at `total_pages` or 500.
 - Server-side TTL cache: 5 minutes for lists/details, 1 hour for genres.
 
+### 2.5 Transient failures and retry policy
+
+Sources: [TMDB Errors](https://developer.themoviedb.org/docs/errors), [TMDB Rate Limiting](https://developer.themoviedb.org/docs/rate-limiting), [TMDB Talk — "API Key Not Working" (Apr 2024)](https://www.themoviedb.org/talk/6612e934d7f4650149689eb1).
+
+- TMDB docs mark codes 24 (504 backend timeout), 43 (502 backend connect failure), 9 (503 offline), 46 (503 maintenance) and 11 (500 internal error) as transient; code 25 is 429 over the ~40 req/s upper range; only 401 code 7 and credential 403s are real auth failures.
+- Real-world reports show intermittent `403 ERROR The request could not be satisfied` CloudFront HTML pages and `Connection reset by peer` even with a valid key; forum participants confirm a retry after a short delay succeeds. CloudFront uses 403 for transient blocks, so status alone cannot distinguish it from an invalid credential.
+- Implementation: `fetchTmdbJson` retries network errors, timeouts, 5xx, 429 (honoring and capping `Retry-After`), non-TMDB/HTML 403 blocks, and malformed 2xx bodies up to 2 times with bounded equal-jitter exponential backoff (300 ms base, 2 s cap). HTTP 401 and TMDB JSON error bodies (`status_code`/`status_message`/`success:false`) on 403 are auth failures and are not retried; 404 and other 4xx are not retried. Exhausted HTML 403 → `tmdb_error` 502, never `tmdb_auth_failed`.
+
 ---
 
 ## 3. qBittorrent WebUI API v2
