@@ -3,6 +3,13 @@ import * as fc from "fast-check";
 import { QbtClient, validateTorrentAddUrl } from "../../server/lib/qbt.ts";
 import { handleQbt } from "../../server/routes/qbt.ts";
 import type { FetchLike } from "../../server/lib/http.ts";
+import {
+  parseTorrentReleaseMeta,
+  filterAndSortTorrentResults,
+  planSearchFallback,
+  validateDirectAddUrl,
+  // @ts-expect-error - plain JS frontend module (no type declarations)
+} from "../../public/js/torrents-meta.js";
 
 interface RecordedCall {
   url: string;
@@ -238,5 +245,129 @@ describe("CP44 — qBittorrent control routes contract & validation (R1.1–R1.4
     expect(list[0]?.magnetUri).toContain("magnet:?xt=urn:btih:");
     const transfer = await client.transferInfo();
     expect(transfer.altSpeedEnabled).toBe(true);
+  });
+});
+
+describe("CP45 — torrent release metadata parsing, filtering & sorting (R4.1–R4.3)", () => {
+  test("CP45/R4.1: parseTorrentReleaseMeta parses resolution and codec safely without throwing", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 120 }), (fileName) => {
+        const meta = parseTorrentReleaseMeta(fileName);
+        expect(["4k", "1080p", "720p", "other"]).toContain(meta.resolution);
+        expect(["hevc", "x264", "other"]).toContain(meta.codec);
+      }),
+    );
+    expect(parseTorrentReleaseMeta("Dune.2021.2160p.UHD.x265.HDR")).toEqual({
+      resolution: "4k",
+      codec: "hevc",
+    });
+    expect(parseTorrentReleaseMeta("Heat.1995.1080p.BluRay.x264")).toEqual({
+      resolution: "1080p",
+      codec: "x264",
+    });
+    expect(parseTorrentReleaseMeta("Show.S01E01.720p.HEVC")).toEqual({
+      resolution: "720p",
+      codec: "hevc",
+    });
+  });
+
+  test("CP45/R4.2-R4.3: filterAndSortTorrentResults filters strictly and maintains sort order", () => {
+    const GB = 1024 ** 3;
+    const rowsArb = fc.array(
+      fc.record({
+        fileName: fc.constantFrom(
+          "Movie.2020.2160p.x265",
+          "Movie.2020.1080p.x264",
+          "Movie.2020.720p.WEB-DL",
+          "Movie.2020.DVDRip",
+        ),
+        sizeBytes: fc.integer({ min: 100_000, max: 18 * GB }),
+        seeders: fc.integer({ min: 0, max: 5000 }),
+      }),
+      { maxLength: 25 },
+    );
+
+    fc.assert(
+      fc.property(
+        rowsArb,
+        fc.constantFrom("all", "4k", "1080p", "720p"),
+        fc.constantFrom("any", "2", "5", "10"),
+        fc.constantFrom("seeders", "size"),
+        (rows, quality, maxSizeGb, sortBy) => {
+          const out = filterAndSortTorrentResults(rows, { quality, maxSizeGb, sortBy });
+          if (quality === "all" && maxSizeGb === "any") {
+            expect(out.length).toBe(rows.length);
+          }
+          for (const row of out) {
+            if (quality !== "all") {
+              expect(parseTorrentReleaseMeta(row.fileName).resolution).toBe(quality);
+            }
+            if (maxSizeGb !== "any") {
+              expect(row.sizeBytes).toBeLessThanOrEqual(Number(maxSizeGb) * GB);
+            }
+          }
+          for (let i = 1; i < out.length; i += 1) {
+            if (sortBy === "seeders") {
+              expect(out[i - 1].seeders).toBeGreaterThanOrEqual(out[i].seeders);
+            } else {
+              expect(out[i - 1].sizeBytes).toBeLessThanOrEqual(out[i].sizeBytes);
+            }
+          }
+        },
+      ),
+    );
+    expect(validateDirectAddUrl("javascript:alert(1)").ok).toBe(false);
+    expect(validateDirectAddUrl("https://example.com/a.torrent").ok).toBe(true);
+  });
+});
+
+describe("CP46 — smart plugin fallback state machine (R5.1–R5.4)", () => {
+  test("CP46/R5.1-R5.4: never auto-falls back when already on all or after fallbackUsed", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom("all", "yts", "eztv"),
+        fc.integer({ min: 0, max: 20 }),
+        fc.constantFrom("empty", "results", "partial", "error"),
+        fc.boolean(),
+        fc.boolean(),
+        (selectedPlugin, resultCount, outcome, autoFallback, fallbackUsed) => {
+          const plan = planSearchFallback({
+            selectedPlugin,
+            resultCount,
+            outcome,
+            autoFallback,
+            fallbackUsed,
+          });
+          if (selectedPlugin === "all" || fallbackUsed) {
+            expect(plan.action).not.toBe("auto-all");
+          }
+          if (selectedPlugin === "all" || resultCount > 0 || outcome !== "empty") {
+            expect(plan.action).toBe("none");
+          }
+          if (
+            selectedPlugin !== "all" &&
+            resultCount === 0 &&
+            outcome === "empty" &&
+            autoFallback &&
+            !fallbackUsed
+          ) {
+            expect(plan.action).toBe("auto-all");
+            expect(plan.nextFallbackUsed).toBe(true);
+          }
+        },
+      ),
+    );
+  });
+
+  test("CP46/R5.3: zero retry loop after fallback search returns 0 on all plugins", () => {
+    expect(
+      planSearchFallback({
+        selectedPlugin: "all",
+        resultCount: 0,
+        outcome: "empty",
+        autoFallback: true,
+        fallbackUsed: true,
+      }).action,
+    ).toBe("none");
   });
 });

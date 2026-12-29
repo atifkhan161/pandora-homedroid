@@ -7,7 +7,33 @@ import {
   mapQbtError,
   searchOutcomeState,
 } from "../detail.js";
+import {
+  QUALITY_FILTERS,
+  SIZE_FILTERS,
+  SORT_MODES,
+  filterAndSortTorrentResults,
+  parseTorrentReleaseMeta,
+  planSearchFallback,
+} from "../torrents-meta.js";
 import { formatBytes } from "../format.js";
+
+const AUTO_FALLBACK_KEY = "pandora-auto-fallback-all";
+
+function readAutoFallback() {
+  try {
+    return window.localStorage?.getItem(AUTO_FALLBACK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeAutoFallback(enabled) {
+  try {
+    window.localStorage?.setItem(AUTO_FALLBACK_KEY, enabled ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
 import { iconElement } from "../icons.js";
 import { createBottomSheet } from "./bottom-sheet.js";
 import { createChipScroller } from "./chip-scroller.js";
@@ -97,6 +123,7 @@ export function createTorrentSheet({
   let currentSeason = Number.isInteger(Number(season)) && Number(season) >= 0
     ? Number(season)
     : 1;
+  let currentEpisode = null;
   let seasonOptions = normalizeSeasonOptions(seasons, currentSeason);
 
   let destroyed = false;
@@ -107,6 +134,16 @@ export function createTorrentSheet({
   let pluginPills = [];
   let selectedPlugin = null;
   let pluginPillsLoaded = false;
+
+  // Client-side release filters & sort + single-shot smart fallback state.
+  let rawMatchedResults = [];
+  let lastPartial = false;
+  let lastFallbackNotice = "";
+  let qualityFilter = "all";
+  let sizeFilter = "any";
+  let sortMode = "seeders";
+  let autoFallback = readAutoFallback();
+  let fallbackUsed = false;
 
   const sheet = createBottomSheet({
     title: `Torrents — ${currentTitle || "Search"}`,
@@ -162,6 +199,8 @@ export function createTorrentSheet({
       const next = toValidSeason(seasonSelect.value);
       if (next === undefined) return;
       currentSeason = next;
+      currentEpisode = null;
+      fallbackUsed = false;
       input.value = buildTorrentQuery({
         mediaType: "tv",
         title: currentTitle,
@@ -177,6 +216,74 @@ export function createTorrentSheet({
   pluginsRow.className = "torrent-plugins";
   pluginsRow.hidden = true;
   form.append(pluginsRow);
+
+  // ---- Client-side quality / size / sort bar -------------------------------
+  const filtersBar = document.createElement("div");
+  filtersBar.className = "torrent-filters";
+  filtersBar.hidden = true;
+
+  const qualityScroller = createChipScroller({
+    items: QUALITY_FILTERS.map((q) => ({ value: q.key, label: q.label })),
+    value: qualityFilter,
+    label: "Resolution filter",
+    className: "torrent-filters__chips",
+    onChange(next) {
+      qualityFilter = next;
+      haptic(6);
+      paintFilteredResults();
+    },
+  });
+
+  const filtersRow2 = document.createElement("div");
+  filtersRow2.className = "torrent-filters__row";
+
+  const sizeSelect = document.createElement("select");
+  sizeSelect.className = "select torrent-filters__select";
+  sizeSelect.setAttribute("aria-label", "Maximum size");
+  for (const s of SIZE_FILTERS) {
+    const opt = document.createElement("option");
+    opt.value = s.key;
+    opt.textContent = s.label;
+    sizeSelect.append(opt);
+  }
+  sizeSelect.value = sizeFilter;
+  sizeSelect.addEventListener("change", () => {
+    sizeFilter = sizeSelect.value;
+    paintFilteredResults();
+  });
+
+  const sortSelect = document.createElement("select");
+  sortSelect.className = "select torrent-filters__select";
+  sortSelect.setAttribute("aria-label", "Sort torrents");
+  for (const s of SORT_MODES) {
+    const opt = document.createElement("option");
+    opt.value = s.key;
+    opt.textContent = `Sort: ${s.label}`;
+    sortSelect.append(opt);
+  }
+  sortSelect.value = sortMode;
+  sortSelect.addEventListener("change", () => {
+    sortMode = sortSelect.value;
+    paintFilteredResults();
+  });
+
+  filtersRow2.append(sizeSelect, sortSelect);
+
+  const fallbackToggleLabel = document.createElement("label");
+  fallbackToggleLabel.className = "torrent-fallback-toggle";
+  const fallbackToggle = document.createElement("input");
+  fallbackToggle.type = "checkbox";
+  fallbackToggle.checked = autoFallback;
+  fallbackToggle.addEventListener("change", () => {
+    autoFallback = fallbackToggle.checked;
+    writeAutoFallback(autoFallback);
+  });
+  const fallbackText = document.createElement("span");
+  fallbackText.textContent = "Auto-search all if empty";
+  fallbackToggleLabel.append(fallbackToggle, fallbackText);
+
+  filtersBar.append(qualityScroller.element, filtersRow2, fallbackToggleLabel);
+  form.append(filtersBar);
 
   const resultsHost = document.createElement("div");
   resultsHost.className = "torrent-results";
@@ -341,6 +448,20 @@ export function createTorrentSheet({
     const meta = document.createElement("div");
     meta.className = "torrent-result__meta";
 
+    const release = parseTorrentReleaseMeta(row.fileName);
+    if (release.resolution !== "other") {
+      const resBadge = document.createElement("span");
+      resBadge.className = "torrent-quality-badge";
+      resBadge.textContent = release.resolution === "4k" ? "4K" : release.resolution;
+      meta.append(resBadge);
+    }
+    if (release.codec !== "other") {
+      const codecBadge = document.createElement("span");
+      codecBadge.className = "torrent-quality-badge torrent-quality-badge--codec";
+      codecBadge.textContent = release.codec.toUpperCase();
+      meta.append(codecBadge);
+    }
+
     const size = document.createElement("span");
     size.className = "torrent-meta__item";
     size.textContent = formatBytes(row.sizeBytes);
@@ -390,8 +511,58 @@ export function createTorrentSheet({
     return article;
   }
 
-  function renderResults(results, { partial = false } = {}) {
+  function paintFilteredResults() {
+    if (rawMatchedResults.length === 0) {
+      filtersBar.hidden = true;
+      return;
+    }
+    filtersBar.hidden = false;
+    const visible = filterAndSortTorrentResults(rawMatchedResults, {
+      quality: qualityFilter,
+      maxSizeGb: sizeFilter,
+      sortBy: sortMode,
+    });
+    if (visible.length === 0) {
+      const state = document.createElement("div");
+      state.className = "torrent-state";
+      state.append(
+        createEmptyState({
+          iconName: "search",
+          heading: "No results match these filters",
+          description: `Showing 0 of ${rawMatchedResults.length} torrent${rawMatchedResults.length === 1 ? "" : "s"}.`,
+        }),
+      );
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "btn btn--sm";
+      reset.textContent = "Reset filters";
+      reset.addEventListener("click", () => {
+        qualityFilter = "all";
+        sizeFilter = "any";
+        qualityScroller.setValue("all");
+        sizeSelect.value = "any";
+        haptic(6);
+        paintFilteredResults();
+      });
+      state.append(reset);
+      resultsHost.replaceChildren(state);
+      return;
+    }
+    renderResults(visible, {
+      partial: lastPartial,
+      fallbackNotice: lastFallbackNotice,
+    });
+  }
+
+  function renderResults(results, { partial = false, fallbackNotice = "" } = {}) {
     const fragment = document.createDocumentFragment();
+    if (fallbackNotice) {
+      const notice = document.createElement("p");
+      notice.className = "torrent-fallback-notice";
+      notice.setAttribute("role", "status");
+      notice.textContent = fallbackNotice;
+      fragment.append(notice);
+    }
     if (partial) {
       const notice = document.createElement("p");
       notice.className = "torrent-partial";
@@ -404,6 +575,49 @@ export function createTorrentSheet({
       fragment.append(createResultRow(row));
     }
     resultsHost.replaceChildren(fragment);
+  }
+
+  function renderEmptyWithFallback({ partial = false, totalRaw = 0, query = "", offerAll = false, pluginLabel = "" } = {}) {
+    rawMatchedResults = [];
+    filtersBar.hidden = true;
+    const state = document.createElement("div");
+    state.className = "torrent-state";
+    let description;
+    if (partial) {
+      description =
+        "The qBittorrent search timed out before any results arrived. Try again or edit the query above.";
+    } else if (totalRaw > 0) {
+      description = `qBittorrent returned ${totalRaw} result${totalRaw === 1 ? "" : "s"}, but none matched this title closely enough. Try editing the search above.`;
+    } else if (offerAll && pluginLabel) {
+      description = `No matches on ${pluginLabel} for “${query}”. Try searching across all enabled plugins.`;
+    } else {
+      description = `Nothing matched “${query}” after title filtering. Try editing the search above.`;
+    }
+    state.append(
+      createEmptyState({
+        iconName: "search",
+        heading: "No matches found",
+        description,
+      }),
+    );
+    if (offerAll) {
+      const searchAllBtn = document.createElement("button");
+      searchAllBtn.type = "button";
+      searchAllBtn.className = "btn btn--primary torrent-fallback-btn";
+      searchAllBtn.textContent = "Search all plugins";
+      searchAllBtn.addEventListener("click", () => {
+        selectedPlugin = "all";
+        fallbackUsed = true;
+        lastFallbackNotice = pluginLabel
+          ? `No matches on ${pluginLabel} — showing all plugins.`
+          : "Showing all plugins.";
+        renderPills();
+        haptic(8);
+        void runSearch(input.value || query, { isFallback: true });
+      });
+      state.append(searchAllBtn);
+    }
+    resultsHost.replaceChildren(state);
   }
 
   // ---- Search lifecycle ---------------------------------------------------
@@ -423,6 +637,8 @@ export function createTorrentSheet({
       onChange(next) {
         if (destroyed || next === selectedPlugin) return;
         selectedPlugin = next;
+        fallbackUsed = false;
+        lastFallbackNotice = "";
         haptic(6);
         void runSearch(input.value);
       },
@@ -446,13 +662,11 @@ export function createTorrentSheet({
       if (destroyed) return;
       if (err?.name === "AbortError" || err?.name === "TimeoutError") return;
       pluginPills = [];
-      // Unconfigured/unreachable qBittorrent: the search itself surfaces
-      // those states, so the pill row just stays hidden.
     }
     renderPills();
   }
 
-  async function runSearch(rawQuery) {
+  async function runSearch(rawQuery, { isFallback = false } = {}) {
     if (destroyed) return;
     const query = String(rawQuery ?? "").trim();
     if (!query) {
@@ -469,12 +683,16 @@ export function createTorrentSheet({
       return;
     }
 
+    if (!isFallback) {
+      lastFallbackNotice = "";
+    }
     if (searchController) searchController.abort();
     searchController = new AbortController();
     const controller = searchController;
     const myGen = ++generation;
 
     resultsHost.setAttribute("aria-busy", "true");
+    filtersBar.hidden = true;
     renderSearching(query);
 
     const payload = {
@@ -490,6 +708,9 @@ export function createTorrentSheet({
     } else {
       const validSeason = toValidSeason(currentSeason);
       if (validSeason !== undefined) payload.season = validSeason;
+      if (Number.isInteger(currentEpisode) && currentEpisode >= 0) {
+        payload.episode = currentEpisode;
+      }
     }
 
     try {
@@ -501,19 +722,42 @@ export function createTorrentSheet({
       const partial = response?.partial === true;
       const outcome = searchOutcomeState({ results, partial });
       if (outcome === "empty") {
-        renderEmpty(null, {
+        const pluginLabel =
+          pluginPills.find((p) => p.key === selectedPlugin)?.label || selectedPlugin;
+        const plan = planSearchFallback({
+          selectedPlugin: selectedPlugin ?? "all",
+          resultCount: results.length,
+          outcome: "empty",
+          autoFallback,
+          fallbackUsed,
+        });
+        if (plan.action === "auto-all") {
+          fallbackUsed = true;
+          selectedPlugin = "all";
+          lastFallbackNotice = `No matches on ${pluginLabel} — showing all plugins.`;
+          renderPills();
+          await runSearch(query, { isFallback: true });
+          return;
+        }
+        renderEmptyWithFallback({
           partial,
           totalRaw: Number(response?.totalRaw) || 0,
           query,
+          offerAll: plan.action === "offer-all",
+          pluginLabel,
         });
       } else {
-        renderResults(results, { partial: outcome === "partial" });
+        rawMatchedResults = results;
+        lastPartial = outcome === "partial";
+        paintFilteredResults();
       }
     } catch (err) {
       if (destroyed || myGen !== generation) return;
       if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
         return;
       }
+      rawMatchedResults = [];
+      filtersBar.hidden = true;
       renderError(mapQbtError(err), query);
     } finally {
       if (myGen === generation) {
@@ -524,6 +768,8 @@ export function createTorrentSheet({
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    fallbackUsed = false;
+    lastFallbackNotice = "";
     haptic(6);
     void runSearch(input.value);
   });
@@ -556,9 +802,18 @@ export function createTorrentSheet({
       const next = toValidSeason(options.season);
       if (next !== undefined) currentSeason = next;
     }
+    currentEpisode =
+      Number.isInteger(Number(options.episode)) && Number(options.episode) >= 0 && options.episode !== null && options.episode !== undefined
+        ? Number(options.episode)
+        : null;
+    fallbackUsed = false;
+    lastFallbackNotice = "";
     sheet.setTitle(`Torrents — ${currentTitle || "Search"}`);
     renderSeasonSelect();
-    input.value = prefill();
+    input.value =
+      typeof options.query === "string" && options.query.trim()
+        ? options.query.trim()
+        : prefill();
     sheet.open();
     if (pluginPillsLoaded) {
       void runSearch(input.value);

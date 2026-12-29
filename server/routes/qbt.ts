@@ -126,6 +126,7 @@ async function handleSearch(req: Request, ctx: QbtRouteContext): Promise<Respons
   const matchTitle = parseRequiredString(body.matchTitle, "matchTitle", 300);
   const year = parseOptionalInt(body.year, "year", 1870, 2100);
   const season = parseOptionalInt(body.season, "season", 0, 1000);
+  const episode = parseOptionalInt(body.episode, "episode", 0, 1000);
 
   // R11.3: optional single-plugin scoping; empty means "all enabled plugins".
   let plugin: string | undefined;
@@ -147,6 +148,7 @@ async function handleSearch(req: Request, ctx: QbtRouteContext): Promise<Respons
     title: matchTitle,
     year,
     season,
+    episode,
   });
   return jsonResponse({
     results,

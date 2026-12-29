@@ -362,3 +362,21 @@ describe("CP14 — filterAndRank properties (R4.3)", () => {
     expect(rows.every((r: RankedResult) => typeof r.score === "number")).toBe(true);
   });
 });
+
+describe("CP47 — episode-aware torrent matching (R7.3)", () => {
+  test("CP47/R7.3: boosts exact SxxEyy match and rejects clearly mismatched episode tags", () => {
+    const results = [
+      rawResult("Breaking.Bad.S01E03.1080p.BluRay", 20, 5),
+      rawResult("Breaking.Bad.S01E04.1080p.BluRay", 500, 10),
+      rawResult("Breaking.Bad.S01.COMPLETE.1080p", 50, 2),
+    ];
+    const ranked = filterAndRank(results, {
+      title: "Breaking Bad",
+      season: 1,
+      episode: 3,
+    });
+    expect(ranked[0]?.fileName).toContain("S01E03");
+    expect(ranked.some((r) => r.fileName.includes("S01E04"))).toBe(false);
+    expect(ranked.some((r) => r.fileName.includes("COMPLETE"))).toBe(true);
+  });
+});

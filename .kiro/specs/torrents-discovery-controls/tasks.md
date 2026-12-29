@@ -14,14 +14,14 @@
     - _Requirements: 8.4_
     - _Properties: CP43, CP44_
 
-- [ ] 2. Add torrent release metadata filters, sort, and smart plugin fallback (`CP45`, `CP46`, `CP47`)
-  - [ ] 2.1 Write red property tests for `CP45` and `CP46` in `tests/property/torrents-control.test.ts` (quality/size parsing, filtering, sorting, single-shot smart fallback state machine with zero loops) and `CP47` in `tests/property/match.test.ts` (`episode` boost and mismatch rejection in `filterAndRank`).
+- [x] 2. Add torrent release metadata filters, sort, and smart plugin fallback (`CP45`, `CP46`, `CP47`)
+  - [x] 2.1 Write red property tests for `CP45` and `CP46` in `tests/property/torrents-control.test.ts` (quality/size parsing, filtering, sorting, single-shot smart fallback state machine with zero loops) and `CP47` in `tests/property/match.test.ts` (`episode` boost and mismatch rejection in `filterAndRank`).
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 7.3_
     - _Properties: CP45, CP46, CP47_
-  - [ ] 2.2 Implement `public/js/torrents-meta.js` (`parseTorrentReleaseMeta`, `filterAndSortTorrentResults`, `planSearchFallback`, `validateDirectAddUrl`) and extend `server/lib/match.ts` / `server/routes/qbt.ts` to accept optional `episode`.
+  - [x] 2.2 Implement `public/js/torrents-meta.js` (`parseTorrentReleaseMeta`, `filterAndSortTorrentResults`, `planSearchFallback`, `validateDirectAddUrl`) and extend `server/lib/match.ts` / `server/routes/qbt.ts` to accept optional `episode`.
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 7.3_
     - _Properties: CP45, CP46, CP47_
-  - [ ] 2.3 Integrate quality/size filter pills, sort selector, reset-filters empty state, `"Search all plugins"` button, persisted `"Auto-search all if empty"` toggle, and optional `episode` prefill into `public/js/components/torrent-sheet.js` and `public/css/app.css`.
+  - [x] 2.3 Integrate quality/size filter pills, sort selector, reset-filters empty state, `"Search all plugins"` button, persisted `"Auto-search all if empty"` toggle, and optional `episode` prefill into `public/js/components/torrent-sheet.js` and `public/css/app.css`.
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 7.3, 8.3_
     - _Properties: CP45, CP46_
 

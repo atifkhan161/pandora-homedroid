@@ -31,6 +31,7 @@ export interface MatchOptions {
   title: string;
   year?: number;
   season?: number;
+  episode?: number;
 }
 
 interface Candidate {
@@ -38,6 +39,7 @@ interface Candidate {
   titleStrength: number;
   yearMatched: boolean;
   seasonMatched: boolean;
+  episodeMatched: boolean;
 }
 
 /**
@@ -85,6 +87,19 @@ export function hasSeasonMarker(fileName: unknown, season: number): boolean {
     new RegExp(`(?:^|\\s)${n}x\\d+(?:\\s|$)`),
   ];
   return patterns.some((pattern) => pattern.test(normalized));
+}
+
+function episodeMarkersIn(fileName: unknown): { season: number; episode: number }[] {
+  const normalized = normalizeName(fileName);
+  if (normalized === "") return [];
+  const out: { season: number; episode: number }[] = [];
+  for (const m of normalized.matchAll(/(?:^|\s)s0?(\d{1,3})e0?(\d{1,3})(?:\s|$)/g)) {
+    out.push({ season: Number(m[1]), episode: Number(m[2]) });
+  }
+  for (const m of normalized.matchAll(/(?:^|\s)(\d{1,3})x0?(\d{1,3})(?:\s|$)/g)) {
+    out.push({ season: Number(m[1]), episode: Number(m[2]) });
+  }
+  return out;
 }
 
 interface TokenMatch {
@@ -181,6 +196,10 @@ export function filterAndRank(
     typeof options?.season === "number" && Number.isInteger(options.season)
       ? options.season
       : null;
+  const episode =
+    typeof options?.episode === "number" && Number.isInteger(options.episode) && options.episode >= 0
+      ? options.episode
+      : null;
 
   const candidates: Candidate[] = [];
   for (const item of results) {
@@ -190,6 +209,18 @@ export function filterAndRank(
     const fileTokens = tokenize(fileName);
     const match = matchTitleTokens(titleTokens, fileTokens, fileName);
     if (!match.matched) continue;
+
+    let episodeMatched = false;
+    if (episode !== null) {
+      const markers = episodeMarkersIn(fileName);
+      if (markers.length > 0) {
+        const matchesTarget = markers.some(
+          (mk) => mk.episode === episode && (season === null || mk.season === season),
+        );
+        if (!matchesTarget) continue;
+        episodeMatched = true;
+      }
+    }
 
     const yearMatched =
       yearToken !== null && fileTokens.includes(yearToken);
@@ -212,6 +243,7 @@ export function filterAndRank(
       titleStrength: match.score,
       yearMatched,
       seasonMatched,
+      episodeMatched,
     });
   }
 
@@ -219,13 +251,13 @@ export function filterAndRank(
     season !== null && candidates.some((candidate) => candidate.seasonMatched);
 
   // Encode the ordering hierarchy in the single `score` field:
-  // season-presence tier (when any result carries the marker) dominates,
+  // episode match (when requested) and season-presence tier dominate,
   // then title-match strength, then season/year match, then seeders/leechers.
   for (const candidate of candidates) {
     const seasonTier = anySeasonMarker && candidate.seasonMatched ? 1 : 0;
     const strength = Math.min(candidate.titleStrength, 1_000_000);
     candidate.row.score =
-      seasonTier * 1_000_000_000_000 +
+      (candidate.episodeMatched ? 2 : seasonTier) * 1_000_000_000_000 +
       strength * 10_000 +
       (candidate.seasonMatched ? 10 : 0) +
       (candidate.yearMatched ? 5 : 0);
