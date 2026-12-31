@@ -17,6 +17,7 @@ import { iconElement } from "./icons.js";
 import { activeTabFor } from "./components/tab-bar.js";
 import { prefersReducedMotion } from "./components/transitions.js";
 import { planTabTap } from "./ux.js";
+import { watchSystemTheme } from "./themes.js";
 
 const TITLE_BY_PAGE = {
   movies: "Movies",
@@ -190,6 +191,7 @@ function boot() {
   });
 
   router.start();
+  watchSystemTheme();
   registerServiceWorker(shell);
 
   // Expose for page modules in later tasks during development/debugging.

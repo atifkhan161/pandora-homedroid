@@ -10,6 +10,14 @@ import { showToast } from "../components/toast.js";
 import { iconElement } from "../icons.js";
 import { isSettingsDirty } from "../ux.js";
 import { DEFAULT_WATCH_REGION, WATCH_REGION_OPTIONS, normalizeWatchRegion } from "../smart-discovery.js";
+import {
+  THEME_PRESETS,
+  readStoredThemePrefs,
+  saveThemePrefs,
+  applyThemePrefs,
+  shouldShowThemeReset,
+  nextPresetIndex,
+} from "../themes.js";
 
 // ---- Pure helpers (DOM-free, property-tested by pages.test.ts) -------------
 
@@ -115,40 +123,6 @@ export function planTestSequence(form = {}, options = {}) {
   const result = buildSettingsPayload(form, options);
   const shouldSave = result.ok && Object.keys(result.payload).length > 0;
   return { ok: result.ok, payload: result.payload, errors: result.errors, shouldSave };
-}
-
-// ---- Theme helpers ---------------------------------------------------------
-
-const THEME_STORAGE_KEY = "pandora-theme";
-
-function storedTheme() {
-  try {
-    const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === "light" || raw === "system" || raw === "dark") return raw;
-  } catch {
-    // Storage may be unavailable; fall back to dark.
-  }
-  return "dark";
-}
-
-function resolveTheme(theme) {
-  if (theme === "light" || theme === "dark") return theme;
-  const prefersLight = Boolean(
-    typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-color-scheme: light)")?.matches,
-  );
-  return prefersLight ? "light" : "dark";
-}
-
-function applyTheme(theme) {
-  const resolved = resolveTheme(theme);
-  const root = document.documentElement;
-  root.classList.toggle("dark", resolved === "dark");
-  root.classList.toggle("light", resolved === "light");
-  root.dataset.theme = resolved;
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", resolved === "light" ? "#f6f7fb" : "#0b0d12");
-  return resolved;
 }
 
 // ---- Page implementation ---------------------------------------------------
@@ -639,30 +613,171 @@ export function createSettingsPage({ signal } = {}) {
     const themeCard = createCard({
       title: "Appearance",
       description:
-        "Choose dark, light, or follow your device setting. Applies immediately on this device.",
+        "Choose Dark, Light, or System, then pick an inspired theme. Applies immediately on this device.",
     });
-    const themeValue = storedTheme();
+    let themePrefs = readStoredThemePrefs();
+    applyThemePrefs(themePrefs);
+
+    function currentPolarity() {
+      if (themePrefs.mode === "light") return "light";
+      if (themePrefs.mode === "dark") return "dark";
+      const prefersLight = Boolean(
+        typeof window !== "undefined" &&
+          window.matchMedia?.("(prefers-color-scheme: light)")?.matches,
+      );
+      return prefersLight ? "light" : "dark";
+    }
+
+    function galleryColumns() {
+      if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return 2;
+      }
+      if (window.matchMedia("(min-width: 1024px)").matches) return 5;
+      if (window.matchMedia("(min-width: 600px)").matches) return 3;
+      return 2;
+    }
+
     const themeSegmented = createSegmented({
       options: [
         { value: "dark", label: "Dark" },
         { value: "light", label: "Light" },
         { value: "system", label: "System" },
       ],
-      value: themeValue,
+      value: themePrefs.mode,
       label: "Theme",
       className: "settings-theme-segmented",
       onChange(next) {
         if (destroyed) return;
-        try {
-          localStorage.setItem(THEME_STORAGE_KEY, next);
-        } catch {
-          // Storage may be unavailable; still apply for this session.
-        }
-        applyTheme(next);
-        haptic(6);
+        // createSegmented already fires haptic(6) for click/keyboard.
+        themePrefs = saveThemePrefs({ mode: next });
+        applyThemePrefs(themePrefs);
+        syncThemeGallery();
+        updateThemeResetVisibility();
       },
     });
-    themeCard.body.append(themeSegmented.element);
+
+    const themeGallery = document.createElement("div");
+    themeGallery.className = "theme-grid";
+    themeGallery.setAttribute("role", "radiogroup");
+    themeGallery.setAttribute("aria-label", "Theme preset");
+    const themeCards = [];
+
+    for (const [index, preset] of THEME_PRESETS.entries()) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "theme-card";
+      card.setAttribute("role", "radio");
+      card.setAttribute("aria-checked", String(preset.id === themePrefs.preset));
+      card.setAttribute("aria-label", `${preset.name} — ${preset.inspiration}`);
+      card.dataset.preset = preset.id;
+      card.tabIndex = preset.id === themePrefs.preset ? 0 : -1;
+
+      const swatch = document.createElement("span");
+      swatch.className = "theme-swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      const palette = currentPolarity() === "light" ? preset.light : preset.dark;
+      swatch.style.background = palette.bg;
+      const surface = document.createElement("span");
+      surface.className = "theme-swatch__surface";
+      surface.style.background = palette.surface;
+      const pill = document.createElement("span");
+      pill.className = "theme-swatch__pill";
+      pill.style.background = palette.accent;
+      const radiusSample = document.createElement("span");
+      radiusSample.className = "theme-swatch__radius";
+      radiusSample.style.background = palette.surface2;
+      radiusSample.style.borderRadius = preset.radiusSm;
+      swatch.append(surface, pill, radiusSample);
+
+      const name = document.createElement("span");
+      name.className = "theme-card__name";
+      name.textContent = preset.name;
+      const caption = document.createElement("span");
+      caption.className = "theme-card__caption";
+      caption.textContent = preset.inspiration;
+      const check = document.createElement("span");
+      check.className = "theme-card__check";
+      check.setAttribute("aria-hidden", "true");
+      check.textContent = "✓";
+
+      card.append(swatch, name, caption, check);
+      themeCards.push({ card, preset, index, swatch, surface, pill, radiusSample });
+      themeGallery.append(card);
+    }
+
+    function selectPreset(presetId) {
+      if (destroyed) return;
+      if (themePrefs.preset !== presetId) {
+        themePrefs = saveThemePrefs({ preset: presetId });
+        applyThemePrefs(themePrefs);
+        haptic(6);
+      }
+      syncThemeGallery();
+      updateThemeResetVisibility();
+    }
+
+    function syncThemeGallery() {
+      const paletteKey = currentPolarity() === "light" ? "light" : "dark";
+      for (const { card, preset, swatch, surface, pill, radiusSample } of themeCards) {
+        const active = preset.id === themePrefs.preset;
+        card.setAttribute("aria-checked", String(active));
+        card.classList.toggle("is-active", active);
+        card.tabIndex = active ? 0 : -1;
+        const palette = preset[paletteKey];
+        swatch.style.background = palette.bg;
+        surface.style.background = palette.surface;
+        pill.style.background = palette.accent;
+        radiusSample.style.background = palette.surface2;
+      }
+    }
+
+    const themeActions = document.createElement("div");
+    themeActions.className = "theme-actions";
+    const themeReset = document.createElement("button");
+    themeReset.type = "button";
+    themeReset.className = "btn btn--ghost theme-reset";
+    themeReset.textContent = "Reset to default";
+    themeReset.hidden = !shouldShowThemeReset(themePrefs);
+    themeReset.addEventListener("click", () => {
+      if (destroyed) return;
+      haptic(6);
+      themePrefs = saveThemePrefs({ mode: "dark", preset: "default" });
+      applyThemePrefs(themePrefs);
+      themeSegmented.setValue("dark");
+      syncThemeGallery();
+      updateThemeResetVisibility();
+      const active = themeCards.find(({ preset }) => preset.id === themePrefs.preset);
+      if (active && typeof active.card.focus === "function") active.card.focus();
+    });
+    themeActions.append(themeReset);
+
+    function updateThemeResetVisibility() {
+      themeReset.hidden = !shouldShowThemeReset(themePrefs);
+    }
+
+    for (const { card, preset, index } of themeCards) {
+      card.addEventListener("click", () => {
+        selectPreset(preset.id);
+      });
+      card.addEventListener("keydown", (event) => {
+        const keys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
+        if (!keys.has(event.key)) return;
+        event.preventDefault();
+        const nextIndex = nextPresetIndex(
+          index,
+          event.key,
+          themeCards.length,
+          galleryColumns(),
+        );
+        const target = themeCards[nextIndex];
+        if (!target) return;
+        if (typeof target.card.focus === "function") target.card.focus();
+        selectPreset(target.preset.id);
+      });
+    }
+
+    syncThemeGallery();
+    themeCard.body.append(themeSegmented.element, themeGallery, themeActions);
 
     // ---- Save / reset bar -------------------------------------------------
     const saveBar = document.createElement("div");

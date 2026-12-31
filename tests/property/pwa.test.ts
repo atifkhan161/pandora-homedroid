@@ -175,3 +175,28 @@ describe("CP66 — cast support service worker & icon policy (R7.1, R7.2, R7.3)"
     expect(version as number).toBeGreaterThanOrEqual(15);
   });
 });
+
+describe("CP72 — theme manager precache & navigation invariants (R5.1, R5.2, R5.3)", () => {
+  test("CP72/R5.1/R5.3: APP_SHELL includes theme assets and VERSION >= pandora-v16", () => {
+    const entries = new Set(precacheEntries());
+    expect(entries.has("/js/themes.js")).toBe(true);
+    expect(entries.has("/css/themes.css")).toBe(true);
+    const version = serviceWorkerVersion();
+    expect(version).not.toBeNull();
+    expect(version as number).toBeGreaterThanOrEqual(16);
+    expect(entries.has("/css/app.css")).toBe(true);
+  });
+
+  test("CP72/R5.3: five-tab bottom navigation remains unchanged", async () => {
+    // @ts-expect-error - plain JS frontend module (no type declarations)
+    const { TAB_ITEMS } = await import("../../public/js/components/tab-bar.js");
+    expect(TAB_ITEMS.map((tab: { id: string }) => tab.id)).toEqual([
+      "movies",
+      "tv",
+      "search",
+      "torrents",
+      "settings",
+    ]);
+    expect(TAB_ITEMS).toHaveLength(5);
+  });
+});

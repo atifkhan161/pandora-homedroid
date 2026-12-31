@@ -10,7 +10,7 @@
  * bump VERSION so installed clients refresh their precache.
  */
 
-const VERSION = "pandora-v15";
+const VERSION = "pandora-v16";
 const SHELL_CACHE = `${VERSION}-shell`;
 const TMDB_API_CACHE = `${VERSION}-tmdb-api`;
 const IMAGE_CACHE = `${VERSION}-tmdb-images`;
@@ -22,6 +22,7 @@ const APP_SHELL = [
   "/offline.html",
   "/manifest.webmanifest",
   "/css/app.css",
+  "/css/themes.css",
   "/vendor/basecoat/basecoat.css",
   "/vendor/basecoat/all.min.js",
   "/icons/icon-192.png",
@@ -41,6 +42,7 @@ const APP_SHELL = [
   "/js/discovery.js",
   "/js/smart-discovery.js",
   "/js/cast.js",
+  "/js/themes.js",
   "/js/components/app-shell.js",
   "/js/components/tab-bar.js",
   "/js/components/app-header.js",

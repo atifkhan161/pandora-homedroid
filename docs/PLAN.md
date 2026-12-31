@@ -114,6 +114,7 @@ Full notes: [`RESEARCH.md` §4](./RESEARCH.md#4-shadcnui-in-vanilla-js--basecoat
 - **Storage location:** `$PANDORA_DATA_DIR/settings.json`, else `~/.config/pandora-homedroid/settings.json` (inside the phone's Alpine rootfs — **outside `/srv/<id>`**, so `git clean -fdx` on redeploy does not delete it), mode `0600`, directory created on save. On dev machines the same `~/.config/...` path is used.
 - **Env fallback (optional, Homedroid deployment environment):** `TMDB_API_KEY`, `QBT_URL`, `QBT_API_KEY`, `QBT_USERNAME`, `QBT_PASSWORD`. Resolution per field: saved panel value → env var → unset. `GET /api/settings` reports the source (`saved` / `env` / `none`) and a masked hint (`••••abcd`); raw secrets are never sent to the browser. On dev machines Bun also auto-loads a gitignored `.env` from the repo root (template: `.env.example`) — paste local keys there and restart; on Homedroid use deployment env vars instead, since `git clean -fdx` wipes `.env`.
 - **Settings panel fields:** TMDB credential (v3 key or v4 token); qBittorrent URL (default `http://127.0.0.1:8081` when on Homedroid, validated `http(s)://`); qBittorrent API key; collapsible "Username & password instead" (admin / module-card password); **Test TMDB** and **Test qBittorrent** buttons (live check: TMDB `/3/configuration`; qbt `/app/version` + count of enabled search plugins + whether Python/py search is usable, reported as readable diagnostics). **Test buttons save pending form changes first** (R8.3) so a just-typed token reaches the API before the test runs; Save button with Basecoat toast.
+- **Appearance (device-local themes):** Dark / Light / System segmented control plus a gallery of 10 WCAG-AA OTT-inspired presets (`public/js/themes.js` registry, `public/css/themes.css` token overrides), each with dark and light palettes verified over 11 contrast pairs. An inline pre-paint script in `public/index.html` applies saved mode/preset before first paint and syncs `<meta name="theme-color">`; `watchSystemTheme()` reacts live to OS color-scheme changes only when mode is `system`. Prefs persist in `localStorage` keys `pandora-theme-mode` (legacy fallback `pandora-theme`) and `pandora-theme-preset`, never in `/api/settings`. `manifest.webmanifest` keeps `theme_color: "#0b0d12"` (static install metadata) and `public/offline.html` remains a standalone dark fallback.
 - Empty secret fields on save mean "keep existing"; a Clear button removes a saved secret so an env value applies again.
 - **Watchlist persistence:** `$PANDORA_DATA_DIR/watchlist.json`, else `~/.config/pandora-homedroid/watchlist.json` (directory `0700`, file `0600`, atomic writes via temp file + rename, sanitized on load). Same location rule as settings: **outside `/srv/<id>`**, so a Homedroid redeploy (`git reset --hard` + `git clean -fdx`) never deletes saved titles. Shape: `{ version: 1, items: [{ mediaType, id, title, posterPath, year, rating, addedAt }] }`, keyed by `mediaType:id`; server assigns/preserves `addedAt` and returns newest-first with a deterministic key tie-breaker.
 
@@ -193,7 +194,7 @@ TMDB proxy is **allowlisted** (enum of upstream paths + fixed query params), not
 | `/tv/:id` | TV detail (`public/js/pages/tv-detail.js` + `detail-page.js`) | Same + season selector (drives prefill `Title S01`) + **Watchlist bookmark toggle** + **"Find Torrents"** → `TorrentModal` |
 | `/watchlist` | Watchlist (`public/js/pages/watchlist.js`) | Server-fresh list, newest-first poster grid, All/Movies/TV segmented filter, tile link to detail plus sibling 44×44 remove button, empty state linking Movies/TV, error state with Retry |
 | `/torrents` | qBittorrent page | Speed cards (download/upload), filter pills (All, Downloading, Seeding, Completed, Stopped), torrent rows with progress bar, state, size, seeds/peers, speed, ETA, pause/resume; refresh every 3 s while visible; plugin diagnostics card (version, plugin count, install-plugin-by-URL, Homedroid Python hint) |
-| `/settings` | Settings | Fields + Test buttons + Save/Clear, diagnostics output, env/saved source badges |
+| `/settings` | Settings | Fields + Test buttons + Save/Clear, diagnostics output, env/saved source badges, Appearance mode toggle + 10-preset theme gallery + Reset to default |
 
 Movies, TV, and Search show an accessible 44×44 **Watchlist** header action linking to `/watchlist`; the five-tab bottom bar (Movies, TV, Search, Torrents, Settings) is unchanged. Detail-page bookmark toggle state: optimistic begin (only when status is known), pending/disabled duplicate guard, commit to server state, exact rollback + error toast on failure, `aria-pressed`/`aria-busy`/dynamic labels, never renders saved when status is unknown.
 
@@ -210,6 +211,7 @@ Basecoat gives tokens, styling, and primitives: `button`, `card`, `input`, `labe
 - `public/js/watchlist.js` — pure watchlist helpers (`WATCHLIST_FILTERS`, `normalizeWatchlistFilter`, `watchlistKey`, `watchlistEntryFromDetail`, `filterWatchlist`, `createToggleState`, `watchlistToggleReducer`).
 - `public/js/pages/*.js` — `movies/`, `tv/`, `search`, `movie-detail`, `tv-detail`, `watchlist`, `torrents`, `settings`.
 - `public/js/format.js` — bytes, runtime, dates, image URLs.
+- `public/js/themes.js` — pure OTT theme registry (`THEME_PRESETS`), WCAG contrast helpers, mode/preset resolvers, local persistence with legacy migration, DOM apply, live OS watcher, reset visibility, and gallery keyboard index helper. `public/css/themes.css` holds matching `html.dark/light[data-theme-preset="<id>"]` token blocks and gallery styles; `tests/property/theme-manager.test.ts` enforces token parity and AA contrast.
 
 ### 6.4 TorrentModal → bottom sheet on phones
 
@@ -280,7 +282,7 @@ Basecoat supplies the **shadcn/ui look, tokens, and accessible primitives** (`bu
 
 ### 7.4 PWA manifest & platform notes
 
-- Manifest: `id: "/"`, `display: "standalone"`, `display_override: ["standalone", "minimal-ui"]`, `orientation: "portrait-primary"` optional (we leave unlockable), `theme_color`/`background_color: "#0b0d12"`, icons `any` 192/512 + `maskable` 512, `shortcuts` for Search and Torrents, `categories: ["entertainment"]`.
+- Manifest: `id: "/"`, `display: "standalone"`, `display_override: ["standalone", "minimal-ui"]`, `orientation: "portrait-primary"` optional (we leave unlockable), `theme_color`/`background_color: "#0b0d12"` (install metadata stays static even though runtime `<meta name="theme-color">` follows the active preset/mode), icons `any` 192/512 + `maskable` 512, `shortcuts` for Search and Torrents, `categories: ["entertainment"]`.
 - iOS meta: `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style="default"`, `apple-mobile-web-app-title="Pandora"`, `mobile-web-app-capable`, `theme-color`; full-bleed only via `viewport-fit=cover` + safe-area padding (not translucent status bar).
 - `sw.js` precaches the app shell + fonts (none — system fonts) and caches TMDB images; offline screen is a native-looking empty state with Retry.
 - **Installability requires HTTPS or localhost**: on Homedroid LAN HTTP the app still works, but install prompt/SW need Homedroid Domains / Cloudflare Tunnel / Tailscale HTTPS — README note stays.
@@ -326,10 +328,11 @@ pandora-homedroid/
 │   ├── index.html             ← shell: nav + <main id="app"> + Basecoat scripts
 │   ├── manifest.webmanifest   sw.js   offline.html
 │   ├── icons/                 ← 192, 512, maskable-512, apple-touch-icon
-│   ├── css/app.css            ← mobile-first layout + safe areas + native motion + theme overrides
+│   ├── css/app.css            ← mobile-first layout + safe areas + native motion + base theme tokens
+│   ├── css/themes.css         ← 10 OTT preset token blocks (dark/light) + gallery styles
 │   ├── vendor/basecoat/       ← copied at build: basecoat.cdn.min.css, js/all.min.js
 │   └── js/
-│       ├── app.js  router.js  api.js  format.js  icons.js  haptics.js  watchlist.js
+│       ├── app.js  router.js  api.js  format.js  icons.js  haptics.js  watchlist.js  themes.js
 │       ├── list.js            ← infinite scroll controller
 │       ├── components/  app-shell.js  tab-bar.js  app-header.js  bottom-sheet.js
 │       │                segmented.js  chip-scroller.js  poster-card.js  poster-grid.js
@@ -339,7 +342,7 @@ pandora-homedroid/
 │   ├── index.ts               ← Bun.serve, static + SPA fallback
 │   ├── routes/  tmdb.ts  qbt.ts  settings.ts  watchlist.ts
 │   └── lib/  tmdb.ts  qbt.ts  settings.ts  watchlist.ts  match.ts  cache.ts  errors.ts  http.ts
-├── tests/property/            ← fast-check property tests (CP# + R#) including watchlist.test.ts (CP27–CP32)
+├── tests/property/            ← fast-check property tests (CP# + R#) including watchlist.test.ts (CP27–CP32) and theme-manager.test.ts (CP67–CP73)
 └── scripts/  build.ts (vendor Basecoat)  gen-icons.ts
 ```
 
@@ -360,6 +363,7 @@ pandora-homedroid/
 11. **Watchlist feature** (`.kiro/specs/watchlist/`) — `server/lib/watchlist.ts` + `server/routes/watchlist.ts` (`GET/PUT/DELETE /api/watchlist*`, storage at `$PANDORA_DATA_DIR/watchlist.json` else `~/.config/pandora-homedroid/watchlist.json`), `public/js/watchlist.js` helpers/reducer, `public/js/pages/watchlist.js` page and `/watchlist` route, `public/js/components/bookmark-button.js` + detail-page toggle, header Watchlist action on Movies/TV/Search (five bottom tabs unchanged), service worker precache updates (`pandora-v9`) with `/api/watchlist*` network-only. ✅ 188 tests across 11 files pass (CP27–CP32 + regressions); real Chrome verification at 390×844, 360×800, 430×932, 768, 1280: add/remove movie+TV, optimistic pending + rollback/toasts, filters, remove-to-empty, error/Retry, reload and server-restart persistence, 44×44 targets, reduced motion, network-only SW, zero console errors on normal flows; docs synced.
 12. **Native UX polish** (`.kiro/specs/native-ux-polish/`) — pure helpers in `public/js/ux.js` (`classifyNavDirection`, `planTabTap`, `createBoundedCache`, `parseSearchParams`/`serializeSearchParams`, `resolveSheetDrag`, `reconcileTorrentKeys`, `isSettingsDirty`, `shouldShowInstallBanner`, `enqueueToastState`), immersive detail pages with single back control + compact blurred scroll bar, `pointerdown` detail prefetch, active-only poster `view-transition-name`, `fade` peer transitions, active-tab re-tap scroll-to-top/pop-to-root, bounded LRU browse cache, Search URL sync + clear button, header/body-top sheet drag + flick-to-dismiss + exit animation + calm focus, in-place Torrents reconciliation + stale-poll banner + dot indicators + `tabular-nums`, optimistic Watchlist remove with Undo toast, dirty-aware Settings save bar + typed-secret visibility toggle, single-line install banner with 7-day `localStorage` cooldown, capped swipeable toasts above detail CTA, `user-select: none` on chrome, and `public/sw.js` `pandora-v12` precaching `/js/ux.js`. ✅ `bun test`, `tsc --noEmit`, JS syntax checks, `bun run build`, and `ego-browser` checks verified (CP34–CP42 + regressions).
 13. **Torrents control, richer discovery & smart fallback** (`.kiro/specs/torrents-discovery-controls/`) — qBittorrent delete (`deleteFiles` default `false`), Pause/Resume All, Turtle Mode, files list & priority toggles, direct magnet/URL add; Find Torrents quality/size/sort pills & single-shot smart plugin fallback; `episode`-aware matching (`S01E03`); trailer bottom sheet, IMDb/TMDB links, `"More Like This"` recommendations, TV episode picker, `/person/:id` filmography, watch providers + Settings `watchRegion`, `/collection/:id` franchise view, Power Discover filters (`with_runtime.lte`, `with_original_language`, `without_genres`, `with_watch_providers`, `watch_region`), `"Surprise Me"` quick picker, `/calendar` Watchlist release calendar, and `public/sw.js` `pandora-v14`. ✅ CP43–CP57 + regressions verified.
+14. **Theme manager** (`.kiro/specs/theme-manager/`) — 10 OTT-inspired presets with dual dark/light WCAG-AA palettes in `public/js/themes.js` + `public/css/themes.css`, zero-flash pre-paint bootstrap and `<meta name="theme-color">` sync in `public/index.html`, live OS color-scheme watcher in `public/js/app.js`, Settings Appearance mode toggle + accessible preset gallery + Reset to default, and `public/sw.js` `pandora-v16` precaching `/js/themes.js` + `/css/themes.css`. ✅ CP67–CP73 + regressions, browser checks at 360/390/430/768/1280 verified.
 
 ---
 
