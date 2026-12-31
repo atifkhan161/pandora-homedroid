@@ -306,6 +306,8 @@ export function createInfiniteList({
   getMediaType,
   getKey,
   fetchPage,
+  renderItem,
+  gridClassName,
   cache = createListCache(),
   rootMargin = "600px 0px",
   emptyState,
@@ -350,16 +352,29 @@ export function createInfiniteList({
     }
   }
 
+  function applyGridClass() {
+    const kind =
+      typeof getMediaType === "function" ? getMediaType() : mediaType;
+    const custom =
+      typeof gridClassName === "function"
+        ? gridClassName(kind)
+        : gridClassName;
+    grid.className = custom ? String(custom) : "poster-grid";
+  }
+
   function appendCards(items) {
+    applyGridClass();
     const kind =
       typeof getMediaType === "function" ? getMediaType() : mediaType;
     for (let i = renderedCount; i < items.length; i += 1) {
-      grid.append(
-        createPosterCard(items[i], {
-          mediaType: kind,
-          eager: i < 4,
-        }),
-      );
+      const node =
+        typeof renderItem === "function"
+          ? renderItem(items[i], { mediaType: kind, eager: i < 4 })
+          : createPosterCard(items[i], {
+              mediaType: kind,
+              eager: i < 4,
+            });
+      if (node) grid.append(node);
     }
     renderedCount = items.length;
   }
@@ -372,6 +387,7 @@ export function createInfiniteList({
   }
 
   function showInitialSkeletons() {
+    applyGridClass();
     clearMoreSkeleton();
     const skeletons = [];
     for (let i = 0; i < 6; i += 1) skeletons.push(createPosterSkeleton());

@@ -165,3 +165,13 @@ describe("CP57 — smarter discovery service worker policy (R13.5)", () => {
     expect(version as number).toBeGreaterThan(12);
   });
 });
+
+describe("CP66 — cast support service worker & icon policy (R7.1, R7.2, R7.3)", () => {
+  test("CP66/R7.2: APP_SHELL includes /js/cast.js and VERSION >= pandora-v15", () => {
+    const entries = new Set(precacheEntries());
+    expect(entries.has("/js/cast.js")).toBe(true);
+    const version = serviceWorkerVersion();
+    expect(version).not.toBeNull();
+    expect(version as number).toBeGreaterThanOrEqual(15);
+  });
+});

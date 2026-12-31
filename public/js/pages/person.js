@@ -1,5 +1,6 @@
-// Person filmography page (/person/:id): photo, department, expandable bio,
-// All / Movies / TV filter, and clickable poster grid.
+// Person filmography page (/person/:id): photo, department, birth/death meta,
+// expandable bio, Cast/Crew/All role filter, All/Movies/TV filter with live
+// counts, sort selector, and full clickable poster grid with role subtitles.
 import { api } from "../api.js";
 import { formatDate, imageUrl } from "../format.js";
 import { iconElement } from "../icons.js";
@@ -8,14 +9,23 @@ import { createPosterCard } from "../components/poster-card.js";
 import { createEmptyState } from "../components/empty-state.js";
 import { createSkeleton, createPosterGridSkeleton } from "../components/skeleton.js";
 import { haptic } from "../components/haptics.js";
-import { filterPersonCredits } from "../discovery.js";
+import {
+  PERSON_SORT_OPTIONS,
+  countPersonCredits,
+  defaultPersonRoleFilter,
+  filterAndSortPersonCredits,
+  formatCreditRole,
+  selectRoleCredits,
+} from "../cast.js";
 
 export function createPersonPage({ params = {}, signal } = {}) {
   const section = document.createElement("section");
   section.className = "page page--person";
 
   let destroyed = false;
+  let roleKey = "cast";
   let filterKey = "all";
+  let sortBy = "popularity";
   let personData = null;
 
   function renderSkeleton() {
@@ -69,15 +79,20 @@ export function createPersonPage({ params = {}, signal } = {}) {
       img.alt = p.name;
       img.loading = "eager";
       img.decoding = "async";
-      img.addEventListener("error", () => {
-        avatar.replaceChildren();
-        const ic = iconElement("film", { size: 28 });
-        if (ic) avatar.append(ic);
-      }, { once: true });
+      img.addEventListener(
+        "error",
+        () => {
+          avatar.replaceChildren();
+          const ic = iconElement("user", { size: 28 });
+          if (ic) avatar.append(ic);
+        },
+        { once: true },
+      );
       avatar.append(img);
     } else {
-      const ic = iconElement("film", { size: 28 });
+      const ic = iconElement("user", { size: 28 });
       if (ic) avatar.append(ic);
+      avatar.setAttribute("aria-hidden", "true");
     }
 
     const info = document.createElement("div");
@@ -90,6 +105,7 @@ export function createPersonPage({ params = {}, signal } = {}) {
     const metaParts = [];
     if (p.knownForDepartment) metaParts.push(p.knownForDepartment);
     if (p.birthday) metaParts.push(`Born ${formatDate(p.birthday)}`);
+    if (p.deathday) metaParts.push(`Died ${formatDate(p.deathday)}`);
     if (p.placeOfBirth) metaParts.push(p.placeOfBirth);
     if (metaParts.length > 0) {
       const metaEl = document.createElement("p");
@@ -129,44 +145,55 @@ export function createPersonPage({ params = {}, signal } = {}) {
       wrap.append(bioSection);
     }
 
-    const credits = Array.isArray(p.credits) ? p.credits : [];
+    const hasCast = Array.isArray(p.credits) && p.credits.length > 0;
+    const hasCrew = Array.isArray(p.crewCredits) && p.crewCredits.length > 0;
+    const showRoleFilter = hasCast && hasCrew;
+
     const creditsSection = document.createElement("section");
     creditsSection.className = "detail-section";
+
+    const headingRow = document.createElement("div");
+    headingRow.className = "detail-section-header";
     const heading = document.createElement("h3");
     heading.className = "detail-section-title";
-    heading.textContent = `Filmography (${credits.length})`;
+
+    const sortWrap = document.createElement("label");
+    sortWrap.className = "person-sort";
+    const sortSr = document.createElement("span");
+    sortSr.className = "sr-only";
+    sortSr.textContent = "Sort filmography";
+    const sortSelect = document.createElement("select");
+    sortSelect.className = "person-sort__select";
+    sortSelect.setAttribute("aria-label", "Sort filmography");
+    for (const opt of PERSON_SORT_OPTIONS) {
+      const optionEl = document.createElement("option");
+      optionEl.value = opt.value;
+      optionEl.textContent = opt.label;
+      optionEl.selected = opt.value === sortBy;
+      sortSelect.append(optionEl);
+    }
+    sortSelect.addEventListener("change", () => {
+      sortBy = sortSelect.value;
+      haptic(6);
+      renderCredits();
+    });
+    sortWrap.append(sortSr, sortSelect);
+    headingRow.append(heading, sortWrap);
+
+    const controls = document.createElement("div");
+    controls.className = "person-controls";
 
     const gridHost = document.createElement("div");
     gridHost.className = "person-credits";
 
-    function renderCredits() {
-      const visible = filterPersonCredits(credits, filterKey);
-      if (visible.length === 0) {
-        gridHost.replaceChildren(
-          createEmptyState({
-            iconName: filterKey === "tv" ? "tv" : "film",
-            heading: "No credits here",
-            description: "Try switching between All, Movies, and TV.",
-          }),
-        );
-        return;
-      }
-      const grid = document.createElement("div");
-      grid.className = "poster-grid";
-      for (const entry of visible) {
-        grid.append(createPosterCard(entry, { mediaType: entry.mediaType }));
-      }
-      gridHost.replaceChildren(grid);
-    }
-
-    const segmented = createSegmented({
+    const mediaSegmented = createSegmented({
       options: [
-        { value: "all", label: "All" },
-        { value: "movie", label: "Movies" },
-        { value: "tv", label: "TV" },
+        { value: "all", label: "All (0)" },
+        { value: "movie", label: "Movies (0)" },
+        { value: "tv", label: "TV (0)" },
       ],
       value: filterKey,
-      label: "Filter filmography",
+      label: "Filter filmography by media type",
       onChange(next) {
         filterKey = next;
         haptic(6);
@@ -174,7 +201,65 @@ export function createPersonPage({ params = {}, signal } = {}) {
       },
     });
 
-    creditsSection.append(heading, segmented.element, gridHost);
+    function renderCredits() {
+      const roleCredits = selectRoleCredits(p, roleKey);
+      const counts = countPersonCredits(roleCredits);
+      mediaSegmented.setLabel("all", `All (${counts.all})`);
+      mediaSegmented.setLabel("movie", `Movies (${counts.movie})`);
+      mediaSegmented.setLabel("tv", `TV (${counts.tv})`);
+
+      const visible = filterAndSortPersonCredits(roleCredits, {
+        mediaFilter: filterKey,
+        sortBy,
+      });
+      heading.textContent = `Filmography (${visible.length})`;
+
+      if (visible.length === 0) {
+        gridHost.replaceChildren(
+          createEmptyState({
+            iconName: filterKey === "tv" ? "tv" : "film",
+            heading: "No credits here",
+            description: showRoleFilter
+              ? "Try switching between All, Movies, and TV, or changing role filter."
+              : "Try switching between All, Movies, and TV.",
+          }),
+        );
+        return;
+      }
+      const grid = document.createElement("div");
+      grid.className = "poster-grid";
+      for (const entry of visible) {
+        grid.append(
+          createPosterCard(entry, {
+            mediaType: entry.mediaType,
+            subtitle: formatCreditRole(entry),
+          }),
+        );
+      }
+      gridHost.replaceChildren(grid);
+    }
+
+    if (showRoleFilter) {
+      const roleSegmented = createSegmented({
+        options: [
+          { value: "cast", label: "Cast" },
+          { value: "crew", label: "Crew" },
+          { value: "all", label: "All" },
+        ],
+        value: roleKey,
+        label: "Filter filmography by role",
+        className: "person-role-filter",
+        onChange(next) {
+          roleKey = next;
+          haptic(6);
+          renderCredits();
+        },
+      });
+      controls.append(roleSegmented.element);
+    }
+
+    controls.append(mediaSegmented.element);
+    creditsSection.append(headingRow, controls, gridHost);
     renderCredits();
     wrap.append(creditsSection);
 
@@ -187,6 +272,7 @@ export function createPersonPage({ params = {}, signal } = {}) {
       const data = await api.tmdbPerson(params.id, { signal });
       if (destroyed || signal?.aborted) return;
       personData = data;
+      roleKey = defaultPersonRoleFilter(data);
       render();
       try {
         document.title = `${data.name} · Pandora`;

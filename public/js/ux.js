@@ -118,7 +118,8 @@ export function parseSearchParams(search = "") {
       : new URLSearchParams(String(search ?? ""));
   const q = String(params.get("q") ?? "").trim();
   const rawType = params.get("type");
-  const type = q && rawType === "tv" ? "tv" : "movie";
+  const type =
+    q && (rawType === "tv" || rawType === "person") ? rawType : "movie";
   return { q, type };
 }
 
@@ -128,7 +129,8 @@ export function parseSearchParams(search = "") {
 export function serializeSearchParams({ q = "", type = "movie" } = {}) {
   const trimmed = String(q ?? "").trim();
   if (!trimmed) return "";
-  const normalizedType = type === "tv" ? "tv" : "movie";
+  const normalizedType =
+    type === "tv" || type === "person" ? type : "movie";
   const params = new URLSearchParams();
   params.set("q", trimmed);
   params.set("type", normalizedType);

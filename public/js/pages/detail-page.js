@@ -78,7 +78,7 @@ function posterPlaceholder(kind, title) {
   return placeholder;
 }
 
-function castAvatar(kind, name, profileUrl) {
+function castAvatar(name, profileUrl, size = 24) {
   const avatar = document.createElement("div");
   avatar.className = "cast-card__avatar";
   if (profileUrl) {
@@ -93,14 +93,14 @@ function castAvatar(kind, name, profileUrl) {
       "error",
       () => {
         avatar.replaceChildren();
-        const iconNode = iconElement(kind === "tv" ? "tv" : "film", { size: 24 });
+        const iconNode = iconElement("user", { size });
         if (iconNode) avatar.append(iconNode);
       },
       { once: true },
     );
     avatar.append(img);
   } else {
-    const iconNode = iconElement(kind === "tv" ? "tv" : "film", { size: 24 });
+    const iconNode = iconElement("user", { size });
     if (iconNode) avatar.append(iconNode);
   }
   if (!profileUrl) avatar.setAttribute("aria-hidden", "true");
@@ -122,6 +122,7 @@ export function createDetailPage({
   let loadGeneration = 0;
   let torrentSheet = null;
   let trailerSheet = null;
+  let castSheet = null;
   let toggleState = createToggleState({ known: false });
   let bookmarkButton = null;
   let compactBookmarkButton = null;
@@ -584,7 +585,7 @@ export function createDetailPage({
         // Hide gracefully on error.
       });
 
-    // Cast (clickable cards -> /person/:id)
+    // Cast (clickable cards -> /person/:id, optional View all bottom sheet)
     const castList = Array.isArray(item.cast)
       ? [...item.cast]
           .filter((member) => member && typeof member.name === "string" && member.name.trim())
@@ -593,9 +594,83 @@ export function createDetailPage({
     if (castList.length > 0) {
       const castSection = document.createElement("section");
       castSection.className = "detail-section";
+
+      const castHeader = document.createElement("div");
+      castHeader.className = "detail-section-header";
       const castHeading = document.createElement("h3");
       castHeading.className = "detail-section-title";
       castHeading.textContent = "Cast";
+      castHeader.append(castHeading);
+
+      if (castList.length > 20) {
+        const viewAllBtn = document.createElement("button");
+        viewAllBtn.type = "button";
+        viewAllBtn.className = "btn btn--sm btn--ghost detail-section-action";
+        viewAllBtn.textContent = `View all (${castList.length})`;
+        viewAllBtn.addEventListener("click", () => {
+          haptic(6);
+          if (!castSheet) {
+            castSheet = createBottomSheet({
+              title: `Cast (${castList.length})`,
+              snapPoints: ["half", "full"],
+              className: "cast-sheet",
+              onClose: () => {
+                castSheet?.setContent(null);
+              },
+            });
+          }
+          const listWrap = document.createElement("div");
+          listWrap.className = "cast-sheet-list";
+          listWrap.setAttribute("role", "list");
+          for (const member of castList) {
+            const personId = Number(member.id);
+            const row =
+              Number.isInteger(personId) && personId > 0
+                ? document.createElement("a")
+                : document.createElement("div");
+            row.className = "cast-sheet-row";
+            row.setAttribute("role", "listitem");
+            const name = member.name.trim();
+            const roleText =
+              typeof member.character === "string" ? member.character.trim() : "";
+            if (row.tagName === "A") {
+              row.href = `/person/${personId}`;
+              row.setAttribute("aria-label", roleText ? `${name} as ${roleText}` : name);
+              row.addEventListener("click", () => {
+                haptic(6);
+                castSheet?.close();
+              });
+            }
+            const rowAvatar = castAvatar(name, imageUrl(member.profilePath, "w200"), 20);
+            rowAvatar.classList.add("cast-sheet-row__avatar");
+            const rowInfo = document.createElement("div");
+            rowInfo.className = "cast-sheet-row__info";
+            const rowName = document.createElement("p");
+            rowName.className = "cast-sheet-row__name";
+            rowName.textContent = name;
+            rowInfo.append(rowName);
+            if (roleText) {
+              const rowRole = document.createElement("p");
+              rowRole.className = "cast-sheet-row__character text-muted";
+              rowRole.textContent = roleText;
+              rowInfo.append(rowRole);
+            }
+            row.append(rowAvatar, rowInfo);
+            if (row.tagName === "A") {
+              const chev = iconElement("chevron-right", {
+                size: 16,
+                className: "cast-sheet-row__chevron",
+              });
+              if (chev) row.append(chev);
+            }
+            listWrap.append(row);
+          }
+          castSheet.setTitle(`Cast (${castList.length})`);
+          castSheet.setContent(listWrap);
+          castSheet.open();
+        });
+        castHeader.append(viewAllBtn);
+      }
 
       const scroller = document.createElement("div");
       scroller.className = "cast-scroller";
@@ -604,6 +679,9 @@ export function createDetailPage({
 
       for (const member of castList.slice(0, 20)) {
         const personId = Number(member.id);
+        const name = member.name.trim();
+        const roleText =
+          typeof member.character === "string" ? member.character.trim() : "";
         const card =
           Number.isInteger(personId) && personId > 0
             ? document.createElement("a")
@@ -612,22 +690,21 @@ export function createDetailPage({
         card.setAttribute("role", "listitem");
         if (card.tagName === "A") {
           card.href = `/person/${personId}`;
+          card.setAttribute("aria-label", roleText ? `${name} as ${roleText}` : name);
           card.addEventListener("click", () => haptic(6));
         }
-        const name = member.name.trim();
-        const avatar = castAvatar(kind, name, imageUrl(member.profilePath, "w200"));
+        const avatar = castAvatar(name, imageUrl(member.profilePath, "w200"));
         const nameEl = document.createElement("p");
         nameEl.className = "cast-card__name";
         nameEl.textContent = name;
         const character = document.createElement("p");
         character.className = "cast-card__character";
-        character.textContent =
-          typeof member.character === "string" ? member.character.trim() : "";
+        character.textContent = roleText;
         card.append(avatar, nameEl);
         if (character.textContent) card.append(character);
         scroller.append(card);
       }
-      castSection.append(castHeading, scroller);
+      castSection.append(castHeader, scroller);
       body.append(castSection);
     }
 
@@ -918,6 +995,10 @@ export function createDetailPage({
     if (trailerSheet) {
       trailerSheet.destroy();
       trailerSheet = null;
+    }
+    if (castSheet) {
+      castSheet.destroy();
+      castSheet = null;
     }
   }
 

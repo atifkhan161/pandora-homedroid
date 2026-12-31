@@ -963,7 +963,7 @@ describe("TMDB routes with stubbed fetch", () => {
       "/api/tmdb/movies/discover?with_genres=28%20OR%201=1",
       "/api/tmdb/tv/discover?sort_by=bogus",
       "/api/tmdb/genres/person",
-      "/api/tmdb/search?type=person&query=x",
+      "/api/tmdb/search?type=collection&query=x",
       "/api/tmdb/search?type=movie&query=",
       "/api/tmdb/search?type=movie&query=x&extra=1",
       "/api/tmdb/movie/not-a-number",

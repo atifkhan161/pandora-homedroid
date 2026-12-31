@@ -47,7 +47,7 @@ function makePlaceholder(mediaType, title) {
 
 export function createPosterCard(
   item = {},
-  { mediaType = "movie", eager = false, onSelect, viewTransition = true } = {},
+  { mediaType = "movie", eager = false, onSelect, viewTransition = true, subtitle = "" } = {},
 ) {
   const kind = mediaType === "tv" ? "tv" : "movie";
   const id = item.id;
@@ -119,6 +119,13 @@ export function createPosterCard(
     meta.append(ratingEl);
   }
   body.append(titleEl);
+  const subtitleText = typeof subtitle === "string" ? subtitle.trim() : "";
+  if (subtitleText) {
+    const subEl = document.createElement("p");
+    subEl.className = "poster-card__subtitle";
+    subEl.textContent = subtitleText;
+    body.append(subEl);
+  }
   if (meta.childElementCount > 0) body.append(meta);
 
   card.append(poster, body);

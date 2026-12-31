@@ -2011,6 +2011,211 @@ a.cast-card {
   gap: 16px;
 }
 
+.detail-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.detail-section-header .detail-section-title {
+  margin: 0;
+}
+
+.detail-section-action {
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.person-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.person-controls .segmented__item {
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.person-sort {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.person-sort__select {
+  min-height: 44px;
+  min-width: 118px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--app-border-strong);
+  background: var(--app-surface-2);
+  color: inherit;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.poster-card__subtitle {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-type .segmented__item {
+  min-width: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.person-result-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.person-result-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-1, var(--app-surface-2));
+  color: inherit;
+  text-decoration: none;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.person-result-card:active {
+  transform: scale(0.985);
+}
+
+.person-result-card__avatar {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--app-border-strong);
+  background: var(--app-surface-2);
+  display: grid;
+  place-items: center;
+  color: var(--app-muted);
+}
+
+.person-result-card__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.person-result-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.person-result-card__name {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-result-card__dept {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.person-result-card__known {
+  margin: 0;
+  font-size: 0.76rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.person-result-card__chevron {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+}
+
+.cast-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 16px;
+}
+
+.cast-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.cast-sheet-row:hover,
+a.cast-sheet-row:focus-visible {
+  background: var(--app-surface-2);
+}
+
+.cast-card__avatar.cast-sheet-row__avatar {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
+.cast-sheet-row__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cast-sheet-row__name {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cast-sheet-row__character {
+  margin: 1px 0 0;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cast-sheet-row__chevron {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+}
+
 .cast-scroller {
   display: flex;
   gap: 12px;
@@ -3533,6 +3738,10 @@ html[data-nav-direction="fade"]::view-transition-new(root) {
     font-size: 2rem;
   }
 
+  .person-result-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .detail-cta {
     padding-left: max(24px, calc((100vw - 1120px) / 2 + 24px));
     padding-right: max(24px, calc((100vw - 1120px) / 2 + 24px));
@@ -3607,7 +3816,8 @@ html[data-nav-direction="fade"]::view-transition-new(root) {
   .segmented__item:active,
   .icon-button:active,
   .watchlist-tile__remove:active,
-  .bookmark-button:active {
+  .bookmark-button:active,
+  .person-result-card:active {
     transform: none;
   }
 

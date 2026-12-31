@@ -78,5 +78,9 @@ export function createSegmented({
     element: root,
     getValue: () => current,
     setValue: (next) => setValue(next, { emit: false }),
+    setLabel: (targetValue, nextLabel) => {
+      const btn = buttons.find((b) => b.dataset.value === String(targetValue));
+      if (btn) btn.textContent = String(nextLabel ?? targetValue);
+    },
   };
 }

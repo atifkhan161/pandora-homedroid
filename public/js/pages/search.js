@@ -3,10 +3,17 @@
 import { api } from "../api.js";
 import { createSegmented } from "../components/segmented.js";
 import { createEmptyState } from "../components/empty-state.js";
+import { createPosterCard } from "../components/poster-card.js";
 import { createInfiniteList } from "../list.js";
+import { imageUrl } from "../format.js";
 import { iconElement } from "../icons.js";
 import { haptic } from "../components/haptics.js";
 import { parseSearchParams, serializeSearchParams } from "../ux.js";
+import {
+  formatPersonKnownFor,
+  parseSearchType,
+  searchPlaceholderFor,
+} from "../cast.js";
 
 export const RECENT_SEARCHES_KEY = "pandora-recent-searches";
 export const MAX_RECENT_SEARCHES = 8;
@@ -16,7 +23,10 @@ function normalizeEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
   const query = typeof entry.query === "string" ? entry.query.trim() : "";
   if (!query) return null;
-  const type = entry.type === "tv" ? "tv" : entry.type === "movie" ? "movie" : null;
+  const type =
+    entry.type === "tv" || entry.type === "movie" || entry.type === "person"
+      ? entry.type
+      : null;
   if (!type) return null;
   return { query, type };
 }
@@ -65,12 +75,12 @@ export function addRecentSearch(list, entry, max = MAX_RECENT_SEARCHES) {
 }
 
 function searchKey(type, query) {
-  return `search:${type === "tv" ? "tv" : "movie"}:${encodeURIComponent(query)}`;
+  return `search:${parseSearchType(type)}:${encodeURIComponent(query)}`;
 }
 
 function parseSearchKey(key) {
   const parts = String(key ?? "").split(":");
-  const type = parts[1] === "tv" ? "tv" : "movie";
+  const type = parseSearchType(parts[1]);
   let query = "";
   try {
     query = decodeURIComponent(parts.slice(2).join(":"));
@@ -78,6 +88,89 @@ function parseSearchKey(key) {
     query = parts.slice(2).join(":");
   }
   return { type, query };
+}
+
+function createPersonResultCard(item = {}, { eager = false } = {}) {
+  const id = Number(item.id);
+  const name =
+    typeof item.name === "string" && item.name.trim()
+      ? item.name.trim()
+      : "Unknown";
+  const dept =
+    typeof item.knownForDepartment === "string"
+      ? item.knownForDepartment.trim()
+      : "";
+  const knownFor = formatPersonKnownFor(item.knownFor, 3);
+
+  const card = document.createElement("a");
+  card.className = "person-result-card";
+  card.href =
+    Number.isInteger(id) && id > 0
+      ? `/person/${encodeURIComponent(String(id))}`
+      : "#";
+  card.setAttribute(
+    "aria-label",
+    `${name}${dept ? `, ${dept}` : ""}${knownFor ? `. Known for ${knownFor}` : ""}`,
+  );
+
+  const avatar = document.createElement("div");
+  avatar.className = "person-result-card__avatar";
+  const profileUrl = imageUrl(item.profilePath, "w200");
+  if (profileUrl) {
+    const img = document.createElement("img");
+    img.src = profileUrl;
+    img.alt = "";
+    img.width = 56;
+    img.height = 56;
+    img.loading = eager ? "eager" : "lazy";
+    img.decoding = "async";
+    img.addEventListener(
+      "error",
+      () => {
+        avatar.replaceChildren();
+        const fallback = iconElement("user", { size: 22 });
+        if (fallback) avatar.append(fallback);
+      },
+      { once: true },
+    );
+    avatar.append(img);
+  } else {
+    const fallback = iconElement("user", { size: 22 });
+    if (fallback) avatar.append(fallback);
+    avatar.setAttribute("aria-hidden", "true");
+  }
+
+  const body = document.createElement("div");
+  body.className = "person-result-card__body";
+
+  const nameEl = document.createElement("h3");
+  nameEl.className = "person-result-card__name";
+  nameEl.textContent = name;
+  body.append(nameEl);
+
+  if (dept) {
+    const deptEl = document.createElement("p");
+    deptEl.className = "person-result-card__dept text-muted";
+    deptEl.textContent = dept;
+    body.append(deptEl);
+  }
+
+  if (knownFor) {
+    const knownEl = document.createElement("p");
+    knownEl.className = "person-result-card__known text-muted";
+    knownEl.textContent = knownFor;
+    body.append(knownEl);
+  }
+
+  const chevron = iconElement("chevron-right", {
+    size: 18,
+    className: "person-result-card__chevron",
+  });
+
+  card.append(avatar, body);
+  if (chevron) card.append(chevron);
+  card.addEventListener("click", () => haptic(6));
+  return card;
 }
 
 function readRecentFromStorage() {
@@ -132,13 +225,20 @@ export function createSearchPage({ query, signal } = {}) {
   input.type = "search";
   input.className = "search-input";
   input.name = "q";
-  input.placeholder = "Search movies and TV shows";
-  input.setAttribute("aria-label", "Search movies and TV shows");
+  const initialPlaceholder = searchPlaceholderFor(initialType);
+  input.placeholder = initialPlaceholder;
+  input.setAttribute("aria-label", initialPlaceholder);
   input.setAttribute("enterkeyhint", "search");
   input.setAttribute("autocomplete", "off");
   input.setAttribute("autocapitalize", "off");
   input.setAttribute("spellcheck", "false");
   input.value = initialQuery;
+
+  function updatePlaceholder() {
+    const text = searchPlaceholderFor(currentType);
+    input.placeholder = text;
+    input.setAttribute("aria-label", text);
+  }
 
   const clearInputButton = document.createElement("button");
   clearInputButton.type = "button";
@@ -184,12 +284,14 @@ export function createSearchPage({ query, signal } = {}) {
     options: [
       { value: "movie", label: "Movies" },
       { value: "tv", label: "TV Shows" },
+      { value: "person", label: "Cast" },
     ],
     value: initialType,
     label: "Search type",
     className: "search-type",
     onChange(next) {
-      currentType = next === "tv" ? "tv" : "movie";
+      currentType = parseSearchType(next);
+      updatePlaceholder();
       syncUrl();
       if (currentQuery) runSearch(currentQuery, { save: false });
       else showRecent();
@@ -229,16 +331,22 @@ export function createSearchPage({ query, signal } = {}) {
   const list = createInfiniteList({
     getMediaType: () => currentType,
     getKey: () => searchKey(currentType, currentQuery),
+    gridClassName: (kind) =>
+      kind === "person" ? "person-result-list" : "poster-grid",
+    renderItem: (item, { mediaType, eager }) =>
+      mediaType === "person"
+        ? createPersonResultCard(item, { eager })
+        : createPosterCard(item, { mediaType, eager }),
     fetchPage: (page, key) => {
       const parsed = parseSearchKey(key);
       return api.tmdbSearch(parsed.type, parsed.query, page, { signal });
     },
     emptyState: () =>
       createEmptyState({
-        iconName: "search",
+        iconName: currentType === "person" ? "user" : "search",
         heading: `No results for “${currentQuery}”`,
         description:
-          "Try a different spelling or switch between Movies and TV.",
+          "Try a different spelling or switch between Movies, TV Shows, and Cast.",
       }),
     signal,
   });
@@ -255,12 +363,18 @@ export function createSearchPage({ query, signal } = {}) {
       chip.type = "button";
       chip.className = "chip recent-chip";
       chip.textContent = entry.query;
-      chip.title = entry.type === "tv" ? "TV show" : "Movie";
+      chip.title =
+        entry.type === "person"
+          ? "Cast & crew"
+          : entry.type === "tv"
+            ? "TV show"
+            : "Movie";
       chip.addEventListener("click", () => {
         haptic(6);
         input.value = entry.query;
-        currentType = entry.type;
-        segmented.setValue(entry.type);
+        currentType = parseSearchType(entry.type);
+        updatePlaceholder();
+        segmented.setValue(currentType);
         runSearch(entry.query, { save: true });
       });
       recentChips.append(chip);

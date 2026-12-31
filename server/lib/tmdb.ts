@@ -13,6 +13,7 @@ export const TMDB_RETRY_BASE_DELAY_MS = 300;
 export const TMDB_RETRY_MAX_DELAY_MS = 2000;
 
 export type MediaType = "movie" | "tv";
+export type SearchType = MediaType | "person";
 
 export const MOVIE_FILTERS = {
   "trending-day": "/3/trending/movie/day",
@@ -150,9 +151,50 @@ export interface TmdbPersonCredit {
   title: string;
   posterPath: string | null;
   year: number | null;
+  releaseDate: string | null;
   rating: number;
   popularity: number;
   character: string;
+  episodeCount: number | null;
+}
+
+export interface TmdbPersonCrewCredit {
+  mediaType: MediaType;
+  id: number;
+  title: string;
+  posterPath: string | null;
+  year: number | null;
+  releaseDate: string | null;
+  rating: number;
+  popularity: number;
+  jobs: string[];
+  departments: string[];
+  episodeCount: number | null;
+}
+
+export interface TmdbPersonKnownFor {
+  id: number;
+  mediaType: MediaType;
+  title: string;
+  year: number | null;
+  posterPath: string | null;
+  rating: number | null;
+}
+
+export interface TmdbPersonSearchItem {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  knownForDepartment: string;
+  popularity: number;
+  knownFor: TmdbPersonKnownFor[];
+}
+
+export interface TmdbPersonSearchResponse {
+  page: number;
+  totalPages: number;
+  totalResults: number;
+  results: TmdbPersonSearchItem[];
 }
 
 export interface TmdbPerson {
@@ -161,9 +203,12 @@ export interface TmdbPerson {
   biography: string;
   knownForDepartment: string;
   birthday: string | null;
+  deathday: string | null;
   placeOfBirth: string | null;
   profilePath: string | null;
+  popularity: number;
   credits: TmdbPersonCredit[];
+  crewCredits: TmdbPersonCrewCredit[];
 }
 
 export interface TmdbCollectionSummary {
@@ -232,9 +277,19 @@ export function isMediaType(value: unknown): value is MediaType {
   return value === "movie" || value === "tv";
 }
 
+export function isSearchType(value: unknown): value is SearchType {
+  return value === "movie" || value === "tv" || value === "person";
+}
+
 function assertMediaType(value: unknown): asserts value is MediaType {
   if (!isMediaType(value)) {
     throw new ValidationError('type must be "movie" or "tv"');
+  }
+}
+
+function assertSearchType(value: unknown): asserts value is SearchType {
+  if (!isSearchType(value)) {
+    throw new ValidationError('type must be "movie", "tv", or "person"');
   }
 }
 
@@ -419,11 +474,11 @@ export function listPath(
 }
 
 export function searchPath(
-  type: MediaType,
+  type: SearchType,
   query: string,
   page: string | number = 1,
 ): UpstreamRequest {
-  assertMediaType(type);
+  assertSearchType(type);
   if (typeof query !== "string") {
     throw new ValidationError("query must be a string");
   }
@@ -434,12 +489,16 @@ export function searchPath(
   if (trimmed.length > 200) {
     throw new ValidationError("query must be 200 characters or fewer");
   }
+  const params: Record<string, string> = {
+    query: trimmed,
+    page: String(normalizePage(page)),
+  };
+  if (type === "person") {
+    params.include_adult = "false";
+  }
   return {
     path: `/3/search/${type}`,
-    params: {
-      query: trimmed,
-      page: String(normalizePage(page)),
-    },
+    params,
   };
 }
 
@@ -807,12 +866,99 @@ export function normalizeEpisodes(raw: unknown): TmdbEpisode[] {
   return out;
 }
 
+function nonNegativeEpisodeCount(value: unknown): number | null {
+  const raw = finiteNumber(value);
+  if (raw === null || raw < 0) return null;
+  const n = Math.trunc(raw);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function comparePersonCredits(
+  a: { popularity: number; year: number | null; title: string },
+  b: { popularity: number; year: number | null; title: string },
+): number {
+  if (b.popularity !== a.popularity) return b.popularity - a.popularity;
+  if (a.year !== null && b.year !== null && b.year !== a.year) return b.year - a.year;
+  if (a.year !== null && b.year === null) return -1;
+  if (a.year === null && b.year !== null) return 1;
+  return a.title.localeCompare(b.title);
+}
+
+export function normalizePersonSearchItem(raw: unknown): TmdbPersonSearchItem | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = asRecord(raw);
+  const idRaw = finiteNumber(obj.id);
+  if (idRaw === null || !Number.isSafeInteger(Math.trunc(idRaw)) || Math.trunc(idRaw) <= 0) {
+    return null;
+  }
+  const id = Math.trunc(idRaw);
+  const popRaw = finiteNumber(obj.popularity);
+  const rawKnownFor = Array.isArray(obj.known_for) ? obj.known_for : [];
+  const knownFor: TmdbPersonKnownFor[] = [];
+  for (const item of rawKnownFor) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = asRecord(item);
+    const mediaType = entry.media_type === "tv" ? "tv" : entry.media_type === "movie" ? "movie" : null;
+    const kidRaw = finiteNumber(entry.id);
+    if (!mediaType || kidRaw === null || !Number.isSafeInteger(Math.trunc(kidRaw)) || Math.trunc(kidRaw) <= 0) {
+      continue;
+    }
+    const dateStr =
+      mediaType === "tv"
+        ? nonEmptyString(entry.first_air_date)
+        : nonEmptyString(entry.release_date);
+    const title =
+      (mediaType === "tv"
+        ? nonEmptyString(entry.name) ?? nonEmptyString(entry.title)
+        : nonEmptyString(entry.title) ?? nonEmptyString(entry.name)) ??
+      nonEmptyString(entry.original_title) ??
+      nonEmptyString(entry.original_name) ??
+      "Untitled";
+    knownFor.push({
+      id: Math.trunc(kidRaw),
+      mediaType,
+      title,
+      year: yearFromDate(dateStr),
+      posterPath: nonEmptyString(entry.poster_path),
+      rating: finiteNumber(entry.vote_average),
+    });
+  }
+
+  return {
+    id,
+    name: nonEmptyString(obj.name) ?? nonEmptyString(obj.original_name) ?? "Unknown",
+    profilePath: nonEmptyString(obj.profile_path),
+    knownForDepartment:
+      typeof obj.known_for_department === "string" ? obj.known_for_department.trim() : "",
+    popularity: popRaw !== null && popRaw >= 0 ? popRaw : 0,
+    knownFor,
+  };
+}
+
+export function normalizePersonSearchResponse(raw: unknown): TmdbPersonSearchResponse {
+  const obj = asRecord(raw);
+  const rawResults = Array.isArray(obj.results) ? obj.results : [];
+  const results: TmdbPersonSearchItem[] = [];
+  for (const item of rawResults) {
+    const normalized = normalizePersonSearchItem(item);
+    if (normalized) results.push(normalized);
+  }
+  return {
+    page: reportedPage(obj.page),
+    totalPages: Math.min(nonNegativeInt(obj.total_pages), TMDB_MAX_PAGE),
+    totalResults: nonNegativeInt(obj.total_results),
+    results,
+  };
+}
+
 export function normalizePerson(raw: unknown): TmdbPerson {
   const obj = asRecord(raw);
   const idRaw = finiteNumber(obj.id);
+  const popPerson = finiteNumber(obj.popularity);
   const combined = asRecord(obj.combined_credits);
+
   const rawCast = Array.isArray(combined.cast) ? combined.cast : [];
-  const seen = new Set<string>();
+  const seenCast = new Set<string>();
   const credits: TmdbPersonCredit[] = [];
   for (const item of rawCast) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
@@ -822,13 +968,12 @@ export function normalizePerson(raw: unknown): TmdbPerson {
     if (!mediaType || cidRaw === null || cidRaw <= 0) continue;
     const id = Math.trunc(cidRaw);
     const key = `${mediaType}:${id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const dateStr =
+    if (seenCast.has(key)) continue;
+    seenCast.add(key);
+    const releaseDate =
       mediaType === "tv"
         ? nonEmptyString(entry.first_air_date)
         : nonEmptyString(entry.release_date);
-    const yearMatch = dateStr ? /^(\d{4})/.exec(dateStr) : null;
     const ratingRaw = finiteNumber(entry.vote_average);
     const popRaw = finiteNumber(entry.popularity);
     credits.push({
@@ -839,16 +984,69 @@ export function normalizePerson(raw: unknown): TmdbPerson {
         (typeof entry.name === "string" && entry.name.trim()) ||
         "Untitled",
       posterPath: nonEmptyString(entry.poster_path),
-      year: yearMatch ? Number(yearMatch[1]) : null,
+      year: yearFromDate(releaseDate),
+      releaseDate,
       rating: ratingRaw !== null && ratingRaw >= 0 ? ratingRaw : 0,
       popularity: popRaw !== null && popRaw >= 0 ? popRaw : 0,
       character: typeof entry.character === "string" ? entry.character.trim() : "",
+      episodeCount: nonNegativeEpisodeCount(entry.episode_count),
     });
   }
-  credits.sort((a, b) => {
-    if (b.popularity !== a.popularity) return b.popularity - a.popularity;
-    return (b.year ?? 0) - (a.year ?? 0);
-  });
+  credits.sort(comparePersonCredits);
+
+  const rawCrew = Array.isArray(combined.crew) ? combined.crew : [];
+  const crewByKey = new Map<string, TmdbPersonCrewCredit>();
+  for (const item of rawCrew) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = asRecord(item);
+    const mediaType = entry.media_type === "tv" ? "tv" : entry.media_type === "movie" ? "movie" : null;
+    const cidRaw = finiteNumber(entry.id);
+    if (!mediaType || cidRaw === null || cidRaw <= 0) continue;
+    const id = Math.trunc(cidRaw);
+    const key = `${mediaType}:${id}`;
+    const job = typeof entry.job === "string" ? entry.job.trim() : "";
+    const department = typeof entry.department === "string" ? entry.department.trim() : "";
+    const existing = crewByKey.get(key);
+    if (existing) {
+      if (job && !existing.jobs.includes(job)) existing.jobs.push(job);
+      if (department && !existing.departments.includes(department)) {
+        existing.departments.push(department);
+      }
+      const epCount = nonNegativeEpisodeCount(entry.episode_count);
+      if (epCount !== null && (existing.episodeCount === null || epCount > existing.episodeCount)) {
+        existing.episodeCount = epCount;
+      }
+      continue;
+    }
+    const releaseDate =
+      mediaType === "tv"
+        ? nonEmptyString(entry.first_air_date)
+        : nonEmptyString(entry.release_date);
+    const ratingRaw = finiteNumber(entry.vote_average);
+    const popRaw = finiteNumber(entry.popularity);
+    crewByKey.set(key, {
+      mediaType,
+      id,
+      title:
+        (typeof entry.title === "string" && entry.title.trim()) ||
+        (typeof entry.name === "string" && entry.name.trim()) ||
+        "Untitled",
+      posterPath: nonEmptyString(entry.poster_path),
+      year: yearFromDate(releaseDate),
+      releaseDate,
+      rating: ratingRaw !== null && ratingRaw >= 0 ? ratingRaw : 0,
+      popularity: popRaw !== null && popRaw >= 0 ? popRaw : 0,
+      jobs: job ? [job] : [],
+      departments: department ? [department] : [],
+      episodeCount: nonNegativeEpisodeCount(entry.episode_count),
+    });
+  }
+  const crewCredits: TmdbPersonCrewCredit[] = [...crewByKey.values()].map((item) => ({
+    ...item,
+    jobs: [...item.jobs].sort((a, b) => a.localeCompare(b)),
+    departments: [...item.departments].sort((a, b) => a.localeCompare(b)),
+  }));
+  crewCredits.sort(comparePersonCredits);
 
   return {
     id: idRaw !== null && idRaw > 0 ? Math.trunc(idRaw) : 0,
@@ -857,9 +1055,12 @@ export function normalizePerson(raw: unknown): TmdbPerson {
     knownForDepartment:
       typeof obj.known_for_department === "string" ? obj.known_for_department.trim() : "",
     birthday: nonEmptyString(obj.birthday),
+    deathday: nonEmptyString(obj.deathday),
     placeOfBirth: nonEmptyString(obj.place_of_birth),
     profilePath: nonEmptyString(obj.profile_path),
+    popularity: popPerson !== null && popPerson >= 0 ? popPerson : 0,
     credits,
+    crewCredits,
   };
 }
 
@@ -1276,9 +1477,27 @@ export class TmdbClient {
   async search(
     type: MediaType,
     query: string,
+    page?: string | number,
+  ): Promise<TmdbListResponse>;
+  async search(
+    type: "person",
+    query: string,
+    page?: string | number,
+  ): Promise<TmdbPersonSearchResponse>;
+  async search(
+    type: SearchType,
+    query: string,
+    page?: string | number,
+  ): Promise<TmdbListResponse | TmdbPersonSearchResponse>;
+  async search(
+    type: SearchType,
+    query: string,
     page: string | number = 1,
-  ): Promise<TmdbListResponse> {
+  ): Promise<TmdbListResponse | TmdbPersonSearchResponse> {
     const req = searchPath(type, query, page);
+    if (type === "person") {
+      return await this.cached(req, TMDB_LIST_TTL_MS, normalizePersonSearchResponse);
+    }
     return await this.cached(req, TMDB_LIST_TTL_MS, (raw) =>
       normalizeList(raw, type),
     );

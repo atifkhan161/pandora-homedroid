@@ -8,6 +8,7 @@ import {
   TV_FILTERS,
   TmdbClient,
   isMediaType,
+  isSearchType,
   type MediaType,
   type TmdbRetryOptions,
 } from "../lib/tmdb.ts";
@@ -94,8 +95,8 @@ async function listRoute(
 async function searchRoute(client: TmdbClient, url: URL): Promise<Response> {
   assertAllowedQuery(url, ["type", "query", "page"]);
   const type = url.searchParams.get("type");
-  if (!isMediaType(type)) {
-    throw new ValidationError('type must be "movie" or "tv"');
+  if (!isSearchType(type)) {
+    throw new ValidationError('type must be "movie", "tv", or "person"');
   }
   const query = url.searchParams.get("query");
   if (query === null) {
